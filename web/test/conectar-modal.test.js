@@ -71,7 +71,9 @@ test('lista de IAs: valida() cobre ausente, desconhecido, inativo, ok e diferent
   assert.deepEqual(PV.valida('', 'claude'), { ok: true });
   assert.deepEqual(PV.valida('claude', 'claude'), { ok: true });
   assert.deepEqual(PV.valida('CODEX', 'codex'), { ok: true });
-  assert.match(PV.valida('gemini', 'claude').erro, /Não conheço a IA "gemini"/);
+  assert.deepEqual(PV.valida('GEMINI', 'gemini'), { ok: true });
+  assert.deepEqual(PV.valida('antigravity', 'antigravity'), { ok: true });
+  assert.match(PV.valida('desconhecida', 'claude').erro, /Não conheço a IA "desconhecida"/);
   assert.match(PV.valida(5, 'claude').erro, /precisa ser um texto/);
   const lista = [{ id: 'claude', nome: 'Claude', ativo: true }, { id: 'xis', nome: 'Xis', ativo: false }];
   assert.match(PV.valida('xis', 'claude', lista).erro, /Xis ainda não está disponível/);

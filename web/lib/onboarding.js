@@ -278,7 +278,8 @@ function criarOnboarding({ config, registro, conversa, midia, log = () => {}, im
     }
     let slug = slugNome(nome);
     if (!anterior && registro.obter(slug)) slug = slug.slice(0, 22) + '-' + body.id.slice(0, 6);
-    const p = anterior || { id: body.id, criado: new Date().toISOString(), nome, papel, jeito, dono, slug, foto, fotoPath, provedor: admin.provedor === 'codex' ? 'codex' : 'claude' };
+    const provAdmin = ['codex', 'gemini', 'antigravity'].includes(admin.provedor) ? admin.provedor : 'claude';
+    const p = anterior || { id: body.id, criado: new Date().toISOString(), nome, papel, jeito, dono, slug, foto, fotoPath, provedor: provAdmin };
     ocupado = true;
     try {
       db.gravar({ ...p, fase: 'enviando', mensagem: 'Enviando suas escolhas ao Admin.' });
@@ -322,7 +323,7 @@ function registrarPedido({ config, registro, dados }) {
   let slug = slugNome(nome);
   if (registro.obter(slug)) slug = slug.slice(0, 22) + '-' + id.slice(0, 6);
   return db.gravar({ id, criado: new Date().toISOString(), nome, papel, jeito, dono, slug, foto: null, fotoPath: null,
-    provedor: admin.provedor === 'codex' ? 'codex' : 'claude', fase: 'solicitado', origem: 'conversa',
+    provedor: ['codex', 'gemini', 'antigravity'].includes(admin.provedor) ? admin.provedor : 'claude', fase: 'solicitado', origem: 'conversa',
     mensagem: 'O Admin recebeu suas escolhas pela conversa e vai preparar seu agente.' });
 }
 module.exports = { criarOnboarding, registrarPedido, loja, slugNome, RX_ID, limpar };

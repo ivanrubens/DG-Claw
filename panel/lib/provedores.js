@@ -34,6 +34,7 @@ const TIMEOUT_MS = 8000;
 const FORMA_DA_CHAVE = {
   ANTHROPIC_API_KEY: { prefixo: 'sk-ant-', como: 'As chaves da Anthropic começam com "sk-ant-".' },
   OPENAI_API_KEY: { prefixo: 'sk-', como: 'As chaves da OpenAI começam com "sk-".' },
+  GEMINI_API_KEY: { prefixo: 'AIza', como: 'As chaves do Google AI Studio começam com "AIza".' },
 };
 
 const SEM_RUNNER = {
@@ -45,7 +46,7 @@ const SEM_RUNNER = {
 function limpar(texto, chave) {
   let t = String(texto == null ? '' : texto);
   if (chave) t = t.split(chave).join('[chave]');
-  return t.replace(/sk-[A-Za-z0-9_-]{8,}/g, '[chave]');
+  return t.replace(/(?:sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{16,})/g, '[chave]');
 }
 
 function achar(candidatos) {

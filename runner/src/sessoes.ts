@@ -24,7 +24,7 @@ import {
 } from "./config-runner.js";
 import { carregar, validar, ErroCatalogo } from "./provedores/catalogo.js";
 import { gravarJsonAtomico } from "./provedores/arquivos.js";
-import { gravarProvedorJson, provedorDoVocabulario } from "./provedores/escolha.js";
+import { gravarProvedorJson, provedorDoVocabulario, type NomeProvedor } from "./provedores/escolha.js";
 import { calcularCapacidade, descreverMemoria, type Capacidade } from "./capacidade.js";
 import { Sessao } from "./sessao.js";
 import { log } from "./logger.js";
@@ -308,11 +308,11 @@ export class GerenteDeSessoes {
       return falhaDeExtra(400, "ID_INVALIDO", `O campo "id" precisa ser texto (veio ${typeof p.id}).`, "mandar o id como texto, ou omitir para o runner escolher");
     }
     if (typeof p.provedor !== "string" || !p.provedor.trim()) {
-      return falhaDeExtra(400, "PROVEDOR_OBRIGATORIO", 'Falta o campo "provedor" (claude ou codex).', "mandar { provedor, auth, modelo } no corpo");
+      return falhaDeExtra(400, "PROVEDOR_OBRIGATORIO", 'Falta o campo "provedor" (claude, codex, gemini ou antigravity).', "mandar { provedor, auth, modelo } no corpo");
     }
     const nomeProvedor = provedorDoVocabulario(p.provedor);
     if (!nomeProvedor) {
-      return falhaDeExtra(400, "PROVEDOR_INVALIDO", `O provedor '${p.provedor}' não existe.`, "usar claude ou codex");
+      return falhaDeExtra(400, "PROVEDOR_INVALIDO", `O provedor '${p.provedor}' não existe.`, "usar claude, codex, gemini ou antigravity");
     }
     let escolha;
     try {
@@ -351,7 +351,7 @@ export class GerenteDeSessoes {
       );
     }
     try {
-      gravarProvedorJson(path.join(this.pastaDeEstado, "sessoes", id, "provedor.json"), escolha as { provedor: "claude" | "codex"; auth: string; modelo: string });
+      gravarProvedorJson(path.join(this.pastaDeEstado, "sessoes", id, "provedor.json"), escolha as { provedor: NomeProvedor; auth: string; modelo: string });
     } catch (err) {
       return falhaDeExtra(
         500,

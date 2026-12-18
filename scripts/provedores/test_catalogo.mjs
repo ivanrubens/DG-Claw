@@ -27,6 +27,13 @@ test('validar aceita id e apelido e devolve o id canônico', () => {
   assert.equal(validar(cat, 'claude', 'assinatura', 'opus').modelo, 'claude-opus-5-5');
   assert.equal(validar(cat, 'claude', 'api', 'claude-haiku-5-5').modelo, 'claude-haiku-5-5');
   assert.equal(validar(cat, 'claude', 'assinatura', '').modelo, '');
+  assert.equal(validar(cat, 'gemini', 'api', 'pro').modelo, 'gemini-2.5-pro');
+  assert.equal(validar(cat, 'gemini', 'assinatura', 'flash').modelo, 'gemini-2.5-flash');
+  assert.equal(validar(cat, 'gemini', 'api', '').modelo, '');
+  assert.equal(validar(cat, 'antigravity', 'assinatura', 'neon').modelo, 'gemini-4-neon');
+  assert.equal(validar(cat, 'antigravity', 'assinatura', 'carbon').modelo, 'gemini-4-carbon');
+  assert.equal(validar(cat, 'antigravity', 'assinatura', 'hydrogen').modelo, 'gemini-4-hydrogen');
+  assert.equal(validar(cat, 'antigravity', 'assinatura', 'orch').modelo, 'orchestrator');
 });
 
 test('validar recusa provedor, auth e modelo desconhecidos, com mensagem em português', () => {
@@ -36,12 +43,21 @@ test('validar recusa provedor, auth e modelo desconhecidos, com mensagem em port
 });
 
 test('provedor indisponível é recusado com o motivo', () => {
-  assert.throws(() => validar(cat, 'gemini', 'api'), /Gemini CLI ainda não está disponível: desenhado/);
+  const catIndisp = {
+    ...cat,
+    provedores: {
+      ...cat.provedores,
+      futuro: { ...cat.provedores.gemini, nome: 'Provedor Futuro', disponivel: false, motivo: 'em testes' },
+    },
+  };
+  assert.throws(() => validar(catIndisp, 'futuro', 'api'), /Provedor Futuro ainda não está disponível: em testes/);
 });
 
 test('rótulo', () => {
   assert.equal(rotulo(cat, 'claude', 'assinatura', 'opus'), 'Claude Opus 5.5, na assinatura');
   assert.equal(rotulo(cat, 'codex', 'api', ''), 'Codex (modelo padrão), na API');
+  assert.equal(rotulo(cat, 'gemini', 'api', 'pro'), 'Gemini 2.5 Pro, na API');
+  assert.equal(rotulo(cat, 'antigravity', 'assinatura', 'neon'), 'Gemini 4 Neon, na assinatura');
 });
 
 test('modelos do codex: cache falso manda; --api filtra; sem cache usa a reserva', () => {
@@ -58,9 +74,12 @@ test('CLI: exit 0 com id canônico, exit 2 com mensagem', () => {
   let r = spawnSync('node', [CLI, 'validar', 'claude', 'assinatura', 'sonnet'], { encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.equal(r.stdout.trim(), 'claude-sonnet-5-5');
-  r = spawnSync('node', [CLI, 'validar', 'gemini', 'api'], { encoding: 'utf8' });
+  r = spawnSync('node', [CLI, 'validar', 'gemini', 'api', 'flash'], { encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout.trim(), 'gemini-2.5-flash');
+  r = spawnSync('node', [CLI, 'validar', 'xyz', 'api'], { encoding: 'utf8' });
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /não está disponível/);
+  assert.match(r.stderr, /não existe/);
   r = spawnSync('node', [CLI, 'rotulo', 'codex', 'api'], { encoding: 'utf8' });
   assert.equal(r.stdout.trim(), 'Codex (modelo padrão), na API');
 });

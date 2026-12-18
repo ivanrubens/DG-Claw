@@ -116,7 +116,7 @@ console.log('\nGET /api/provedor');
   ok(r.status === 200 && r.corpo.provedor === 'claude' && r.corpo.rotulo.includes('Opus'), 'runner no ar: devolve a escolha e o rótulo');
   ok(r.corpo.conferido && r.corpo.conferido.ok === true, 'devolve o conferido');
   ok(r.corpo.catalogo.claude.auth.api.variavel === 'ANTHROPIC_API_KEY' && r.corpo.catalogo.claude.modelos.length >= 3, 'devolve o catálogo resumido com modos e modelos');
-  ok(r.corpo.catalogo.gemini.disponivel === false && r.corpo.catalogo.gemini.motivo, 'Gemini vem indisponível, com o motivo');
+  ok(r.corpo.catalogo.gemini.disponivel === true && r.corpo.catalogo.gemini.modelos.length >= 2, 'Gemini vem disponível, com modelos');
   ok(!('instalar' in r.corpo.catalogo.claude) && !('logar' in r.corpo.catalogo.claude.auth.assinatura), 'o catálogo não leva comando de instalar nem de login');
   ok(r.corpo.chaves.ANTHROPIC_API_KEY === false && r.corpo.chaves.OPENAI_API_KEY === false && 'CLAUDE_CODE_OAUTH_TOKEN' in r.corpo.chaves, 'chaves: false para o que o Cofre não tem');
   ok(runner.recebidos[0].query.includes('sessao=cardX'), 'o runner recebeu ?sessao=cardX');
@@ -201,8 +201,8 @@ else {
 console.log('\nProvedor indisponível e escolha inválida');
 {
   resetar();
-  const r3 = await chamar('POST /api/provedor', { provedor: 'gemini', auth: 'api', modelo: '' });
-  ok(r3.status === 400 && r3.corpo.error.includes('não está disponível'), 'provedor indisponível: 400 com o motivo');
+  const r3 = await chamar('POST /api/provedor', { provedor: 'provedor-que-nao-existe', auth: 'api', modelo: '' });
+  ok(r3.status === 400 && r3.corpo.error.includes('não existe'), 'provedor desconhecido: 400');
   const antesDoR4 = logs.length;
   const r4 = await chamar('POST /api/provedor', { provedor: 'claude', auth: 'api', modelo: 'valor-colado-por-engano' });
   ok(r4.status === 400 && r4.corpo.error.includes('não existe'), 'modelo inexistente: 400');

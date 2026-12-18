@@ -13,11 +13,17 @@
   const PROVEDORES = [
     { id: 'claude', nome: 'Claude', ativo: true },
     { id: 'codex', nome: 'Codex', ativo: true },
+    { id: 'gemini', nome: 'Gemini CLI', ativo: true },
+    { id: 'antigravity', nome: 'Antigravity', ativo: true },
   ];
 
-  /** O id canônico ('claude' ou 'codex') de qualquer texto que o runner ou o registro mande; vazio cai em claude. */
+  /** O id canônico ('claude', 'codex', 'gemini' ou 'antigravity') de qualquer texto; vazio cai em claude. */
   function idDoProvedor(texto) {
-    return /codex/i.test(String(texto || '')) ? 'codex' : 'claude';
+    const s = String(texto || '');
+    if (/codex/i.test(s)) return 'codex';
+    if (/antigravity|\bagy\b/i.test(s)) return 'antigravity';
+    if (/gemini/i.test(s)) return 'gemini';
+    return 'claude';
   }
 
   /** O provedor da lista pelo id exato (sem maiúsculas), ou null. */

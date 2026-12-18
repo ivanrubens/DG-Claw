@@ -45,6 +45,7 @@ ARG NODE_MAJOR=22
 # Versões fixadas: a imagem tem que sair igual hoje e daqui a seis meses.
 ARG CLAUDE_CODE_VERSAO=2.1.296
 ARG CODEX_VERSAO=0.167.1
+ARG GEMINI_CLI_VERSAO=0.74.1
 ARG BUN_VERSAO=1.4.5
 # O npm que vem com o Node 22 (10.9) traz o cross-spawn 7.0.6, com a CVE-2026-137199. O 11 não usa esse pacote.
 ARG NPM_VERSAO=11.21.3
@@ -105,8 +106,10 @@ RUN curl --proto '=https' --tlsv1.2 -fsSL https://deb.nodesource.com/gpgkey/node
 # O plugin em si NÃO vai na imagem: a casa /home/agente é montada do host e esconderia
 # a instalação, então quem a faz é o "dgclaw agente criar".
 RUN npm install -g "npm@${NPM_VERSAO}" \
-    && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSAO}" "@openai/codex@${CODEX_VERSAO}" "bun@${BUN_VERSAO}" \
-    && npm cache clean --force
+    && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSAO}" "@openai/codex@${CODEX_VERSAO}" "@google/gemini-cli@${GEMINI_CLI_VERSAO}" "bun@${BUN_VERSAO}" \
+    && npm cache clean --force \
+    && curl -fsSL https://antigravity.google/cli/install.sh | bash \
+    && if [ -x /root/.local/bin/agy ]; then install -m 755 /root/.local/bin/agy /usr/local/bin/agy; fi
 
 # Configuração ADMINISTRADA do Claude Code (restrições do dono, docs/RESTRICOES-DO-AGENTE.md). O arquivo
 # de verdade fica na pasta do runner (root, somente leitura aqui dentro) e é gerado por `dgclaw agente
@@ -193,6 +196,7 @@ RUN printf '%s\n' \
       'export HOME=/home/agente' \
       'export CLAUDE_CONFIG_DIR=/home/agente/.claude' \
       'export CODEX_HOME=/home/agente/.codex' \
+      'export GEMINI_CLI_HOME=/home/agente' \
       'export TZ=America/Sao_Paulo' \
       'export PLAYWRIGHT_BROWSERS_PATH=/opt/playwright' \
       'export DGCLAW_RUNNER_URL=http://127.0.0.1:4300' \

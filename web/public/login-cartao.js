@@ -14,9 +14,13 @@
     return typeof texto === 'string' && texto.trim().toLowerCase() === '/login';
   }
 
-  /** O nome que a pessoa conhece: Codex ou Claude (qualquer outra coisa cai em Claude). */
+  /** O nome que a pessoa conhece: Codex, Gemini CLI, Antigravity ou Claude. */
   function nomeProvedor(provedor) {
-    return /codex/i.test(String(provedor || '')) ? 'Codex' : 'Claude';
+    const s = String(provedor || '');
+    if (/codex/i.test(s)) return 'Codex';
+    if (/antigravity|\bagy\b/i.test(s)) return 'Antigravity';
+    if (/gemini/i.test(s)) return 'Gemini CLI';
+    return 'Claude';
   }
 
   /** Só abre em nova aba um link https: o texto vem de um programa que repassa o que o provedor mandou. */

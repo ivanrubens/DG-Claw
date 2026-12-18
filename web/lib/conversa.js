@@ -479,7 +479,7 @@ function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agor
         est = { estado: 'sem_sinal', acao: null, detalhe: null, ultimo_sinal: ultimo, alerta: 'login_expirado',
                 motivo: e.error ? String(e.error) : `O login da conta de ${agente.nome} expirou.`,
                 expirou_em: typeof e.loginExpiradoEm === 'string' ? e.loginExpiradoEm : null,
-                provedor: /codex/i.test(String(agente.provedor || '')) ? 'codex' : 'claude' };
+                provedor: /codex/i.test(String(agente.provedor || '')) ? 'codex' : /antigravity|\bagy\b/i.test(String(agente.provedor || '')) ? 'antigravity' : /gemini/i.test(String(agente.provedor || '')) ? 'gemini' : 'claude' };
       } else if (e.status === 'errored' && e.statusReason === 'runner:sem-login') {
         // O motor não tem conta conectada: a tela oferece o cartão de login.
         est = { estado: 'sem_sinal', acao: null, detalhe: null, ultimo_sinal: ultimo, alerta: 'sem_login', motivo: e.error ? String(e.error) : `${agente.nome} não está logado no Claude/Codex.` };

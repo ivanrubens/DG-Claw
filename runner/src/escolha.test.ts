@@ -65,16 +65,37 @@ test("escolha inválida é registrada e cai para o próximo nível, sem derrubar
 
 test("modelo fora da lista, provedor indisponível e provedor desconhecido caem para o padrão", () => {
   const arq = arquivoProvedor();
-  const casos: Array<[Record<string, string>, RegExp]> = [
-    [{ provider: "claude", model: "gpt-5" }, /O modelo informado não existe para Claude/],
-    [{ provider: "gemini" }, /Gemini CLI ainda não está disponível/],
-    [{ provider: "llama" }, /não conhece/],
+  const catComIndisp = {
+    ...catalogo,
+    provedores: {
+      ...catalogo.provedores,
+      gemini: { ...catalogo.provedores.gemini, disponivel: false, motivo: "em manutenção" },
+    },
+  };
+  const casos: Array<[Record<string, string>, RegExp, typeof catalogo]> = [
+    [{ provider: "claude", model: "gpt-5" }, /O modelo informado não existe para Claude/, catalogo],
+    [{ provider: "gemini" }, /Gemini CLI ainda não está disponível/, catComIndisp],
+    [{ provider: "llama" }, /não conhece/, catalogo],
   ];
-  for (const [config, esperado] of casos) {
-    const r = resolverEscolha({ arquivoProvedor: arq, config, catalogo });
+  for (const [config, esperado, catUsado] of casos) {
+    const r = resolverEscolha({ arquivoProvedor: arq, config, catalogo: catUsado });
     assert.equal(r.escolha.origem, "padrao");
     assert.match(r.problemas.map((p) => p.motivo).join("\n"), esperado);
   }
+
+  const okGemini = resolverEscolha({ arquivoProvedor: arq, config: { provider: "gemini-cli", auth: "api", model: "pro" }, catalogo });
+  assert.equal(okGemini.escolha.provedor, "gemini");
+  assert.equal(okGemini.escolha.auth, "api");
+  assert.equal(okGemini.escolha.modelo, "gemini-2.5-pro");
+  assert.equal(okGemini.escolha.origem, "descritor");
+  assert.equal(okGemini.problemas.length, 0);
+
+  const okAgy = resolverEscolha({ arquivoProvedor: arq, config: { provider: "antigravity-cli", auth: "assinatura", model: "neon" }, catalogo });
+  assert.equal(okAgy.escolha.provedor, "antigravity");
+  assert.equal(okAgy.escolha.auth, "assinatura");
+  assert.equal(okAgy.escolha.modelo, "gemini-4-neon");
+  assert.equal(okAgy.escolha.origem, "descritor");
+  assert.equal(okAgy.problemas.length, 0);
 });
 
 test("provedor.json quebrado não derruba: avisa e usa o descritor", () => {

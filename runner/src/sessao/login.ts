@@ -4,6 +4,7 @@ import type { Sessao } from "../sessao.js";
 import { log } from "../logger.js";
 import { configDirDoClaude } from "../provedores/claude.js";
 import { codexHomeDe } from "../provedores/codex.js";
+import { arquivoCredencialGemini, geminiHomeDe } from "../provedores/gemini.js";
 import { loginExpiradoNoFimDoTranscript } from "../transcript.js";
 import { ctxLeve } from "./configuracao.js";
 import { cancelarStopPendente } from "./eventos.js";
@@ -16,12 +17,16 @@ import { registrarErroDeTurno } from "./resposta.js";
 // que nada aparecesse na conversa. Diferente do "sem login" de primeira vez, aqui a sessão TEM
 // conversa: ela nunca é trocada por uma nova, volta por retomada (`--resume`).
 
-/** O arquivo da credencial do motor: `.credentials.json` do Claude ou `auth.json` do CODEX_HOME do Codex. */
+/** O arquivo da credencial do motor: `.credentials.json` (Claude), `auth.json` (Codex) ou `oauth_creds.json` (Gemini). */
 export function arquivoDaCredencial(s: Sessao): string {
   const ctx = s.ctxVivo ?? ctxLeve(s);
   if (s.motor.provedor === "codex") {
     const home = ctx.env.CODEX_HOME ?? codexHomeDe({ auth: ctx.escolha.auth, env: ctx.env, cwd: ctx.cwd, id: ctx.id });
     return path.join(home, "auth.json");
+  }
+  if (s.motor.provedor === "gemini") {
+    const home = ctx.env.GEMINI_CLI_HOME ?? geminiHomeDe({ auth: ctx.escolha.auth, env: ctx.env, cwd: ctx.cwd, id: ctx.id });
+    return arquivoCredencialGemini(home);
   }
   return path.join(configDirDoClaude(ctx), ".credentials.json");
 }
@@ -70,6 +75,8 @@ export function marcarLoginExpirado(s: Sessao, origem: string, quando: number | 
   const assinatura = s.escolhaVigente.auth === "assinatura";
   const hora = horaDe(em);
   const codex = s.motor.provedor === "codex";
+  const gemini = s.motor.provedor === "gemini";
+  const antigravity = s.motor.provedor === "antigravity";
   const mensagem = codex
     ? assinatura
       ? `O login da conta do ChatGPT de ${s.slug} expirou às ${hora}: a credencial existe, mas o Codex não conseguiu renová-la. ` +
@@ -77,12 +84,25 @@ export function marcarLoginExpirado(s: Sessao, origem: string, quando: number | 
         `\`codex login --device-auth\` no terminal do agente; o runner reinicia a mesma sessão sozinho depois do login.`
       : `O Codex recusou a chave de API de ${s.slug} às ${hora}. Desde então ele não responde. ` +
         `O que fazer: conferir a chave da OpenAI no Cofre do painel e reiniciar o agente.`
-    : assinatura
-    ? `O login da conta do Claude de ${s.slug} expirou às ${hora}: a credencial existe, mas o Claude não conseguiu renová-la. ` +
-      `Desde então ele não responde. O que fazer: reconectar a conta pela conversa (cartão "Conectar o seu Claude") ou digitando ` +
-      `/login no terminal dele; o runner reinicia a mesma sessão sozinho depois do login.`
-    : `O Claude recusou a credencial de ${s.slug} às ${hora} (modo ${s.escolhaVigente.auth}). Desde então ele não responde. ` +
-      `O que fazer: conferir a chave ou o token no Cofre do painel e reiniciar o agente.`;
+    : gemini
+      ? assinatura
+        ? `O login da conta Google de ${s.slug} expirou às ${hora}: a credencial existe, mas o Gemini CLI não conseguiu renová-la. ` +
+          `Desde então ele não responde. O que fazer: reconectar a conta pelo painel (Provedor do agente) ou rodando ` +
+          `\`gemini\` no terminal do agente; o runner reinicia a mesma sessão sozinho depois do login.`
+        : `O Gemini CLI recusou a chave de API de ${s.slug} às ${hora}. Desde então ele não responde. ` +
+          `O que fazer: conferir a GEMINI_API_KEY no Cofre do painel e reiniciar o agente.`
+      : antigravity
+        ? assinatura
+          ? `O login da conta Google Antigravity de ${s.slug} expirou às ${hora}. Desde então ele não responde. ` +
+            `O que fazer: reconectar a conta pelo painel (Provedor do agente) ou rodando \`agy login --no-browser\` no terminal do agente.`
+          : `O Antigravity CLI recusou a chave de API de ${s.slug} às ${hora}. Desde então ele não responde. ` +
+            `O que fazer: conferir a GEMINI_API_KEY no Cofre do painel e reiniciar o agente.`
+        : assinatura
+          ? `O login da conta do Claude de ${s.slug} expirou às ${hora}: a credencial existe, mas o Claude não conseguiu renová-la. ` +
+            `Desde então ele não responde. O que fazer: reconectar a conta pela conversa (cartão "Conectar o seu Claude") ou digitando ` +
+            `/login no terminal dele; o runner reinicia a mesma sessão sozinho depois do login.`
+          : `O Claude recusou a credencial de ${s.slug} às ${hora} (modo ${s.escolhaVigente.auth}). Desde então ele não responde. ` +
+            `O que fazer: conferir a chave ou o token no Cofre do painel e reiniciar o agente.`;
   s.mudar({
     status: "errored",
     error: mensagem,
@@ -96,7 +116,7 @@ export function marcarLoginExpirado(s: Sessao, origem: string, quando: number | 
     s.a("login"),
     `login expirado detectado por ${origem} (${hora})${detalhe ? `: "${detalhe}"` : ""}`,
     assinatura
-      ? `reconectar a conta pelo cartão de login da conversa ou ${codex ? "por `codex login --device-auth`" : "pelo /login"} no terminal; quando o ${codex ? "auth.json" : ".credentials.json"} ficar mais novo que este aviso, o runner reinicia a mesma sessão sozinho`
+      ? `reconectar a conta pelo cartão de login da conversa ou ${codex ? "por `codex login --device-auth`" : gemini ? "rodando `gemini`" : antigravity ? "por `agy login --no-browser`" : "pelo /login"} no terminal; quando o ${codex ? "auth.json" : gemini ? "oauth_creds.json" : antigravity ? "login do agy" : ".credentials.json"} ficar mais novo que este aviso, o runner reinicia a mesma sessão sozinho`
       : "conferir a chave ou o token no Cofre e reiniciar o agente",
   );
   if (assinatura) vigiarCredencial(s);

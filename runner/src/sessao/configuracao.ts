@@ -79,11 +79,12 @@ export function montarCtx(s: Sessao, escolha: EscolhaEfetiva, catalogo: Catalogo
       // (ou um Codex) consumiria as mensagens do bot e as jogaria fora.
       delete env.TELEGRAM_BOT_TOKEN;
       env.TELEGRAM_STATE_DIR = pastaTelegramDesligado(cfg.cwd);
-      if (principal && escolha.provedor === "codex" && canais?.telegram.ligado) {
+      if (principal && (escolha.provedor === "codex" || escolha.provedor === "gemini" || escolha.provedor === "antigravity") && canais?.telegram.ligado) {
+        const nomeProv = escolha.provedor === "codex" ? "Codex" : escolha.provedor === "gemini" ? "Gemini CLI" : "Antigravity";
         log.aviso(
           s.a("canais"),
-          "o canal do Telegram está ligado para este agente, mas o Telegram oficial só existe no Claude; " +
-            "com o Codex como provedor o agente conversa pelo painel",
+          `o canal do Telegram está ligado para este agente, mas o Telegram oficial só existe no Claude; ` +
+            `com o ${nomeProv} como provedor o agente conversa pelo painel`,
         );
       }
     }

@@ -79,7 +79,8 @@ Os caminhos de teste são relativos à raiz do repositório.
 | --- | --- | --- | --- | --- |
 | `claude` (Claude Code) | Pronto | Admin: `--provedor claude` | teste: `runner/src/claude-motor.test.ts`, `runner/src/sessao-claude.test.ts` | [provedores.md](provedores.md) |
 | `codex` (Codex CLI) | Parcial | Admin: `--provedor codex` | teste: `runner/src/codex-motor.test.ts`, `runner/src/sessao-codex.test.ts`; lacunas em [../PARIDADE-CODEX.md](../PARIDADE-CODEX.md) | [provedores.md](provedores.md) |
-| `gemini` (Gemini CLI) | Em desenvolvimento | Aparece apagado na troca de provedor | lido no código (`providers/catalogo.json`, `"disponivel": false`) | [provedores.md](provedores.md) |
+| `gemini` (Gemini CLI) | Parcial | Admin: `--provedor gemini` | teste: `runner/src/gemini-motor.test.ts` | [provedores.md](provedores.md) |
+| `antigravity` (Antigravity CLI) | Parcial | Admin: `--provedor antigravity` | teste: `runner/src/antigravity-motor.test.ts` | [provedores.md](provedores.md) |
 | Trocar provedor, modelo e forma de pagar | Pronto | Status, botão Trocar | teste: `panel/test-provedor.mjs`, `runner/src/servidor-provedor.test.ts` | [provedores.md](provedores.md) |
 | Login assistido e chave de API | Pronto | `/conectar`, aba Cofre | teste: `runner/src/login.test.ts`, `web/test/conectar-rota.test.js` | [provedores.md](provedores.md) |
 
@@ -134,7 +135,7 @@ Os caminhos de teste são relativos à raiz do repositório.
 | [conversa-e-telas.md](conversa-e-telas.md) | As telas, a conversa, anexos, voz, comandos de barra, lousa, modo escondido, Anonimizar, lembretes, avisos, foco, alertas, uso da assinatura e as abas do painel |
 | [agentes.md](agentes.md) | Criar e cuidar dos agentes, identidade, Mesa, quadro de avisos, Tela, sessões, modo monitor, cofre, socorro, colaboradores, skills e poderes |
 | [canais.md](canais.md) | Chat do painel, Telegram, `whatsapp` e Gmail |
-| [provedores.md](provedores.md) | `claude`, `codex` e `gemini`, login, chave de API, paridade e risco de bloqueio da conta |
+| [provedores.md](provedores.md) | `claude`, `codex`, `gemini` e `antigravity`, login, chave de API, paridade e risco de bloqueio da conta |
 | [memoria-e-rotinas.md](memoria-e-rotinas.md) | Memória, busca, raio-X do cérebro, rotinas da noite, pokes, lembretes, agenda e custos |
 | [seguranca.md](seguranca.md) | Ronda, sentinela do servidor, boletins, emergência, saúde e isolamento |
 | [atualizar-e-backup.md](atualizar-e-backup.md) | Atualização, backup, restauração e avisos de versão |

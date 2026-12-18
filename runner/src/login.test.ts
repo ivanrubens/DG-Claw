@@ -5,7 +5,7 @@ import path from "node:path";
 import { esperarAte, lerLinhasJson, lerTexto, pastaTemporaria, prepararAmbiente } from "./apoio-teste.js";
 
 const amb = prepararAmbiente("login");
-const { LoginAssistido, ErroDeLogin, extrairDoCodex, extrairLinkDoClaude, limparSaida } = await import("./provedores/login.js");
+const { LoginAssistido, ErroDeLogin, extrairDoCodex, extrairLinkDoAntigravity, extrairLinkDoClaude, extrairLinkDoGemini, limparSaida } = await import("./provedores/login.js");
 
 const ESC = "\u001b";
 const LINK = "https://claude.com/cai/oauth/authorize?code=true&client_id=abc123&state=xyz789";
@@ -29,7 +29,21 @@ test("device auth do Codex: link e código, ignorando cores", () => {
   assert.equal(extrairDoCodex("ABCD-1234 sem link").link, null);
 });
 
-function iniciar(login: InstanceType<typeof LoginAssistido>, provedor: "claude" | "codex", extras: Record<string, string> = {}, aoConcluir = () => undefined) {
+test("link do Gemini: extrai URL OAuth do Google (texto simples e OSC 8)", () => {
+  const url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=abc&response_type=code";
+  assert.equal(extrairLinkDoGemini(`Open this link:\n${url}\nEnter code:`), url);
+  assert.equal(extrairLinkDoGemini(`${ESC}]8;;${url}\u0007Sign in${ESC}]8;;\u0007`), url);
+  assert.equal(extrairLinkDoGemini("sem link nenhum"), null);
+});
+
+test("link do Antigravity: extrai URL OAuth do Google ou antigravity.google", () => {
+  const url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=agy&response_type=code";
+  assert.equal(extrairLinkDoAntigravity(`Visit:\n${url}\nPaste code:`), url);
+  assert.equal(extrairLinkDoAntigravity(`${ESC}]8;;${url}\u0007Sign in${ESC}]8;;\u0007`), url);
+  assert.equal(extrairLinkDoAntigravity("sem link"), null);
+});
+
+function iniciar(login: InstanceType<typeof LoginAssistido>, provedor: "claude" | "codex" | "gemini" | "antigravity", extras: Record<string, string> = {}, aoConcluir = () => undefined) {
   const env: Record<string, string> = { PATH: process.env.PATH!, HOME: amb.raiz, FAKE_LOG: amb.logDosClis, CLAUDE_CONFIG_DIR: amb.claudeDir, CODEX_HOME: amb.codexHome, ...extras };
   return login.iniciar({ sessao: "s1", provedor, env, cwd: amb.casa, aoConcluir });
 }

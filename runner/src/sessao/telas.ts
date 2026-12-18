@@ -161,6 +161,10 @@ function ehLinhaDeRodapeDoCodex(linha: string): boolean {
 }
 
 const RE_MARCADOR_NO_INICIO = /^[\s│┃|]*[❯›]/;
+const RE_MARCADOR_GEMINI = /^[\s│┃|]*[❯›>]/;
+function marcadorDoContexto(contexto?: ContextoDaTela): RegExp {
+  return contexto?.provedor === "gemini" || contexto?.provedor === "antigravity" ? RE_MARCADOR_GEMINI : RE_MARCADOR_NO_INICIO;
+}
 const RE_SO_MOLDURA = /^[\s│┃|╭╮╰╯┌┐└┘─━]*$/;
 const RE_TRACO_DE_MOLDURA = /[╭╮╰╯┌┐└┘─━]/g;
 const MOLDURA_MINIMA = 40;
@@ -248,9 +252,10 @@ function menuDeComandos(linhas: string[], contexto?: ContextoDaTela): { comando:
 function lerCaixa(tela: string, contexto?: ContextoDaTela): { conteudo: string; bruto: string; linhaUnica: boolean; marcaDeDialogoDepois: boolean; comandoDoMenu: string | null } | "ambigua" | "duvidosa" | null {
   const linhas = semAnsi(desdeAUltimaLimpezaDeTela(tela)).split(/\r\n|\r|\n/);
   const menu = menuDeComandos(linhas, contexto);
+  const marcador = marcadorDoContexto(contexto);
   let l = -1;
   for (let i = linhas.length - 1; i >= 0; i--) {
-    if (RE_MARCADOR_NO_INICIO.test(linhas[i]) && i !== menu?.destaque) {
+    if (marcador.test(linhas[i]) && i !== menu?.destaque) {
       l = i;
       break;
     }
@@ -270,7 +275,7 @@ function lerCaixa(tela: string, contexto?: ContextoDaTela): { conteudo: string; 
   for (let i = l - 1; i >= 0; i--) {
     if (ehLimiteDaCaixa(linhas[i])) break;
     if (!bordaAcima && (linhas[i].trim() === "" || RE_HISTORICO_DO_CODEX.test(linhas[i]))) break;
-    if (RE_MARCADOR_NO_INICIO.test(linhas[i])) return "ambigua";
+    if (marcador.test(linhas[i])) return "ambigua";
   }
   let fim = -1; // índice da primeira linha que NÃO é conteúdo (a borda de baixo, ou o começo do rodapé)
   let indiceDaLinhaDeStatus = -1; // linha de status do Codex reconhecida (fora da busca por marcas de diálogo)
@@ -339,8 +344,8 @@ function lerCaixa(tela: string, contexto?: ContextoDaTela): { conteudo: string; 
   // A linha de status do Codex (modelo, pasta e o TÍTULO da sessão, que é texto livre: "Do you want coffee?") não é diálogo.
   const depois = linhas.slice(fim).filter((x, i) => fim + i !== indiceDaLinhaDeStatus && !(ehClaude && menu === null && RE_LINHA_DO_PAINEL.test(x)));
   const marcaDeDialogoDepois = RE_MARCA_DE_DIALOGO.test(compacta(depois.join("\n")));
-  const partes = [linhas[l].replace(RE_MARCADOR_NO_INICIO, ""), ...linhas.slice(l + 1, fim)];
-  return { conteudo: compacta(partes.join("\n").replace(/[│┃]\s*$/gm, "")), bruto: conteudoBruto(linhas.slice(l, fim), bordaAcima ? linhas[acima] : null), linhaUnica: fim === l + 1, marcaDeDialogoDepois, comandoDoMenu: menu?.comando ?? null };
+  const partes = [linhas[l].replace(marcador, ""), ...linhas.slice(l + 1, fim)];
+  return { conteudo: compacta(partes.join("\n").replace(/[│┃]\s*$/gm, "")), bruto: conteudoBruto(linhas.slice(l, fim), bordaAcima ? linhas[acima] : null, marcador), linhaUnica: fim === l + 1, marcaDeDialogoDepois, comandoDoMenu: menu?.comando ?? null };
 }
 
 /** O conteúdo da caixa com SÓ os espaços removidos: os caracteres de desenho ficam. `compacta` apaga todo o bloco U+2500 a U+257F,
@@ -348,7 +353,7 @@ function lerCaixa(tela: string, contexto?: ContextoDaTela): { conteudo: string; 
  *  A moldura lateral (│ ou ┃) só sai quando a posição prova que é moldura: na mesma coluna do canto ╭ ou ╮ da borda de cima.
  *  Fora dessa coluna (ou sem borda de cima, ou com caractere largo deslocando a linha) o │ conta como conteúdo: o lado do
  *  erro é ler a caixa como ocupada, nunca como vazia. `linhasDaCaixa` começa na linha do marcador, ainda com ele. */
-function conteudoBruto(linhasDaCaixa: string[], bordaDeCima: string | null): string {
+function conteudoBruto(linhasDaCaixa: string[], bordaDeCima: string | null, marcador: RegExp = RE_MARCADOR_NO_INICIO): string {
   const esq = bordaDeCima === null ? -1 : bordaDeCima.search(/[╭┌┏]/);
   const dirBorda = bordaDeCima === null ? "" : bordaDeCima.trimEnd();
   const dir = /[╮┐┓]$/.test(dirBorda) ? dirBorda.length - 1 : -1;
@@ -356,7 +361,7 @@ function conteudoBruto(linhasDaCaixa: string[], bordaDeCima: string | null): str
     let x = linha;
     const fimDaLinha = x.trimEnd().length - 1;
     if (dir >= 0 && fimDaLinha === dir && /[│┃]/.test(x[dir])) x = x.slice(0, dir);
-    if (n === 0) return x.replace(RE_MARCADOR_NO_INICIO, "");
+    if (n === 0) return x.replace(marcador, "");
     if (esq >= 0 && /[│┃]/.test(x[esq] ?? "") && x.slice(0, esq).trim() === "") x = x.slice(esq + 1);
     return x;
   });

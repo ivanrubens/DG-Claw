@@ -447,7 +447,7 @@
      "sem medição ainda" com o motivo. Com atualId que não está na resposta, mostra "agente indisponível". A visão
      agrupada não existe: sem atualId, o cartão pede para escolher um agente. */
   function usoHtml(agentes, nomesPorSlug, agora, atualId, variosProvedores) {
-    const rotulo = { claude: 'Claude', codex: 'ChatGPT' };
+    const rotulo = { claude: 'Claude', codex: 'ChatGPT', gemini: 'Gemini CLI', antigravity: 'Antigravity' };
     const semMedicao = (dica) => cartaoUso({ titulo: 'Uso da assinatura', uso: null,
       rodape: { texto: 'sem medição ainda', dica: dica || '' } }, agora);
     if (atualId && !(agentes && Object.prototype.hasOwnProperty.call(agentes, atualId))) {

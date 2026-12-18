@@ -6,6 +6,11 @@
 // nome da organização; a do Codex na API traz um pedaço da chave. Por isso este
 // módulo lê campos escolhidos (Claude) ou procura palavras (Codex) e descarta o resto.
 import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { NomeProvedor } from "./escolha.js";
+import { arquivoCredencialGemini } from "./gemini.js";
 
 export interface Conferido {
   /** true = conectado como o dono escolheu; false = não; null = ainda não sei. */
@@ -145,7 +150,7 @@ function rodar(
 }
 
 export interface PedidoDeConferencia {
-  provedor: "claude" | "codex";
+  provedor: NomeProvedor;
   auth: string;
   env: Record<string, string>;
   cwd?: string;
@@ -153,10 +158,98 @@ export interface PedidoDeConferencia {
   codexApiAindaSemLogin?: boolean;
 }
 
+/** O Gemini CLI não tem um subcomando `auth status`: conferimos se o binário existe
+ *  e se a credencial do modo escolhido (GEMINI_API_KEY ou oauth_creds.json) está pronta. */
+export function interpretarStatusDoGemini(p: Pick<PedidoDeConferencia, "auth" | "env">): Conferido {
+  const temChave = Boolean(p.env.GEMINI_API_KEY?.trim());
+  const home = p.env.GEMINI_CLI_HOME?.trim() || p.env.HOME?.trim() || os.homedir();
+  const credencial = arquivoCredencialGemini(home);
+  let temOauth = false;
+  try {
+    temOauth = fs.statSync(credencial).size > 0;
+  } catch {
+    temOauth = false;
+  }
+
+  if (p.auth === "api") {
+    if (temChave) {
+      return resultado(true, "api", "Chave de API configurada no Gemini CLI (o Gemini CLI não confirma se ela vale).");
+    }
+    return resultado(
+      false,
+      null,
+      "O Gemini CLI não tem GEMINI_API_KEY configurada neste agente. Guarde a chave no Cofre do painel e reinicie o agente.",
+      "sem_credencial",
+    );
+  }
+
+  if (temOauth) {
+    return resultado(true, "assinatura", "Conta Google conectada no Gemini CLI.");
+  }
+  return resultado(
+    false,
+    null,
+    "O Gemini CLI não está conectado neste agente. Entre com a sua conta Google pelo botão de login do painel ou configure GEMINI_API_KEY no Cofre.",
+    "sem_credencial",
+  );
+}
+
+export function interpretarStatusDoAntigravity(codigo: number | null, authEscolhido: string, temChaveApi: boolean): Conferido {
+  if (authEscolhido === "api") {
+    if (temChaveApi) {
+      return resultado(true, "api", "Chave de API configurada no Antigravity CLI (o CLI não confirma se ela vale).");
+    }
+    return resultado(
+      false,
+      null,
+      "O Antigravity CLI não tem GEMINI_API_KEY configurada neste agente. Guarde a chave no Cofre do painel e reinicie o agente.",
+      "sem_credencial",
+    );
+  }
+  if (codigo === 0) {
+    return resultado(true, "assinatura", "Conta Google Antigravity conectada.");
+  }
+  if (codigo === 1) {
+    return resultado(
+      false,
+      null,
+      "O Antigravity CLI não está conectado neste agente. Entre com a sua conta Google pelo botão de login do painel (ou rode 'agy login --no-browser').",
+      "sem_credencial",
+    );
+  }
+  return resultado(
+    false,
+    null,
+    "Não consegui confirmar o login do Antigravity CLI ('agy login --status'). Tente de novo ou reconecte a conta.",
+    "ilegivel",
+  );
+}
+
 export async function conferirProvedor(p: PedidoDeConferencia): Promise<Conferido> {
-  const binario = p.provedor;
+  const binario = p.provedor === "antigravity" ? "agy" : p.provedor;
   if (p.provedor === "codex" && p.auth === "api" && p.codexApiAindaSemLogin) {
     return resultado(null, "api", "A chave será registrada no Codex quando o agente subir; ainda não há o que conferir.");
+  }
+  if (p.provedor === "gemini") {
+    const r = await rodar(binario, ["--version"], p.env, p.cwd);
+    if (r.falha === "sem-binario") {
+      return resultado(false, null, `O programa '${binario}' não está instalado neste agente (não está no PATH do serviço). Instale-o e reinicie o agente.`, "sem_binario");
+    }
+    if (r.falha === "tempo") {
+      return resultado(false, null, `O '${binario} --version' não respondeu em ${PRAZO_DO_COMANDO_MS / 1000} s. Tente de novo; se persistir, reinicie o agente.`, "tempo");
+    }
+    return interpretarStatusDoGemini(p);
+  }
+  if (p.provedor === "antigravity") {
+    const argsAgy = p.auth === "api" ? ["--version"] : ["login", "--status"];
+    const r = await rodar(binario, argsAgy, p.env, p.cwd);
+    if (r.falha === "sem-binario") {
+      return resultado(false, null, `O programa '${binario}' não está instalado neste agente (não está no PATH do serviço). Instale-o e reinicie o agente.`, "sem_binario");
+    }
+    if (r.falha === "tempo") {
+      return resultado(false, null, `O '${binario} ${argsAgy.join(" ")}' não respondeu em ${PRAZO_DO_COMANDO_MS / 1000} s. Tente de novo; se persistir, reinicie o agente.`, "tempo");
+    }
+    return interpretarStatusDoAntigravity(r.codigo, p.auth, Boolean(p.env.GEMINI_API_KEY?.trim()));
   }
   const args = p.provedor === "claude" ? ["auth", "status", "--json"] : ["login", "status"];
   const r = await rodar(binario, args, p.env, p.cwd);

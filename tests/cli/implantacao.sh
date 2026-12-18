@@ -227,7 +227,7 @@ afirma "Claude com resposta estranha: INCONCLUSIVO" grep -q "INCONCLUSIVO \[logi
 limpar_estado
 jq -n '{versao: 1, agentes: [{slug: "ana", tipo: "agente"}]}' >"$ETC/agentes.json"
 verificar
-afirma "registro sem provedor: INCONCLUSIVO" grep -q "INCONCLUSIVO \[login\] (ana) o registro nao diz se o agente usa Claude ou Codex" "$TMP/v.txt"
+afirma "registro sem provedor: INCONCLUSIVO" grep -q "INCONCLUSIVO \[login\] (ana) o registro nao diz se o agente usa Claude, Codex, Gemini ou Antigravity" "$TMP/v.txt"
 nega "registro sem provedor: sem prova" grep -q "dgclaw-card" "$STUB_LOG"
 
 echo "implantacao: a prova falha de varias formas e o card e sempre fechado"
@@ -378,7 +378,7 @@ verificar --agente ana
 afirma "modelo com caractere de shell: recusado como INCONCLUSIVO" grep -q "INCONCLUSIVO \[login\] (ana) nao consegui saber qual provedor" "$TMP/v.txt"
 nega "o modelo estranho nunca virou argumento" test -e "$TMP/pwned-modelo"
 limpar_estado
-printf 'gemini\tassinatura\t\n' >"$STUB_ESTADO/escolha-dgclaw-ana"
+printf 'desconhecido\tassinatura\t\n' >"$STUB_ESTADO/escolha-dgclaw-ana"
 verificar --agente ana
 afirma "provedor desconhecido no provedor.json: INCONCLUSIVO" grep -q "INCONCLUSIVO \[login\] (ana) nao consegui saber qual provedor" "$TMP/v.txt"
 

@@ -1,12 +1,13 @@
 # Provedores
 
-Provedor é o motor de IA por trás de um agente. O DG Claw usa dois programas oficiais, sem modificação: o `claude` (Claude Code, da Anthropic) e o `codex` (Codex CLI, da OpenAI). Cada agente escolhe um dos dois e uma forma de pagar. O arquivo `providers/catalogo.json` é a lista única que o painel, os scripts e o Admin leem.
+Provedor é o motor de IA por trás de um agente. O DG Claw usa os programas oficiais, sem modificação: `claude` (Claude Code, da Anthropic), `codex` (Codex CLI, da OpenAI), `gemini` (Gemini CLI, do Google) e `antigravity` (Antigravity CLI `agy`, do Google). Cada agente escolhe um deles e uma forma de pagar. O arquivo `providers/catalogo.json` é a lista única que o painel, os scripts e o Admin leem.
 
 | Provedor | Estado | O que é |
 | --- | --- | --- |
 | `claude` | Pronto | Claude Code. Modelos Claude Opus 5.5, Claude Sonnet 5.5 e Claude Haiku 5.5 (apelidos `opus`, `sonnet` e `haiku`). O padrão é o Opus |
 | `codex` | Parcial | Codex CLI. Os modelos vêm da lista do próprio Codex, que muda toda semana. Faltam alguns recursos que o Claude tem (veja a tabela abaixo) |
-| `gemini` | Em desenvolvimento | Gemini CLI. Está no catálogo, mas marcado como indisponível, e a janela de troca o mostra apagado com o motivo. Veja [em-desenvolvimento.md](em-desenvolvimento.md) |
+| `gemini` | Parcial | Gemini CLI. Modelos Gemini 2.5 Pro, Flash, Flash-Lite e Gemini 3 Preview, na assinatura Google ou por `GEMINI_API_KEY` |
+| `antigravity` | Parcial | Antigravity CLI (`agy`). Modelos Gemini 4 Neon, Carbon, Hydrogen e Orchestrator, na assinatura Google Antigravity ou por `GEMINI_API_KEY` |
 
 Não confunda o provedor `gemini` com a skill `gemini-gratuito`: a skill só conecta uma chave gratuita do Google AI Studio para o agente analisar vídeos, e funciona com qualquer motor.
 
@@ -18,9 +19,9 @@ Não confunda o provedor `gemini` com a skill `gemini-gratuito`: a skill só con
 
 | Forma | Vale para | Como funciona |
 | --- | --- | --- |
-| Na assinatura | `claude` (plano Pro ou Max) e `codex` (ChatGPT Plus, Pro e similares) | Valor fixo por mês, dentro do limite do plano. O agente entra com a conta uma vez, pelo login assistido |
+| Na assinatura | `claude` (Pro/Max), `codex` (ChatGPT Plus/Pro), `gemini` (conta Google) e `antigravity` (Google Antigravity) | Valor fixo por mês, dentro do limite do plano. O agente entra com a conta uma vez, pelo login assistido |
 | Na assinatura, sem conectores | Só `claude` | Mesmo plano, por um código de acesso de longa duração (`CLAUDE_CODE_OAUTH_TOKEN`, gerado com `claude setup-token`). Serve para agentes sem Gmail, Agenda ou Drive |
-| Na API | `claude` (`ANTHROPIC_API_KEY`) e `codex` (`OPENAI_API_KEY`) | Paga só pelo que usar, em tokens, direto na conta de desenvolvedor. A chave fica no cofre do agente |
+| Na API | `claude` (`ANTHROPIC_API_KEY`), `codex` (`OPENAI_API_KEY`), `gemini` e `antigravity` (`GEMINI_API_KEY`) | Paga só pelo que usar, em tokens, direto na conta de desenvolvedor. A chave fica no cofre do agente |
 
 **Login.** O login assistido está em `/conectar` e no cartão "entrar na conta" da conversa (veja [conversa-e-telas.md](conversa-e-telas.md)): o dono toca em **Gerar link de login**, entra com a conta e, no Claude, cola de volta o código que a página mostra; no Codex digita um código no navegador. O DG Claw nunca lê, copia nem guarda o arquivo de login de um agente para outro.
 **Chave de API.** Ao trocar para a API, a janela pede a chave se o cofre não a tem. O painel confere a forma (a da Anthropic começa com `sk-ant-` e a da OpenAI com `sk-`), guarda no cofre e reinicia o agente. A chave não vai para o log nem volta em nenhuma resposta.

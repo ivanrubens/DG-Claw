@@ -325,7 +325,7 @@ _imp_escolha() {
     p="$(printf '%s' "$lido" | jq -r '.provedor | if type == "string" then . else error("tipo") end' 2>/dev/null)" || return 1
     a="$(printf '%s' "$lido" | jq -r '.auth | if type == "string" then . else error("tipo") end' 2>/dev/null)" || return 1
     m="$(printf '%s' "$lido" | jq -r '.modelo | if type == "string" then . else error("tipo") end' 2>/dev/null)" || return 1
-    case "$p" in ""|claude|local-cli|claude-code) p=claude ;; codex|codex-cli) p=codex ;; *) return 1 ;; esac
+    case "$p" in ""|claude|local-cli|claude-code) p=claude ;; codex|codex-cli) p=codex ;; gemini|gemini-cli) p=gemini ;; antigravity|antigravity-cli|agy) p=antigravity ;; *) return 1 ;; esac
     case "$a" in "") a=assinatura ;; assinatura|api|token) ;; *) return 1 ;; esac
     [[ "$m" =~ ^[A-Za-z0-9._:/-]{0,100}$ ]] || return 1
     IMP_ESC_PROV="$p"; IMP_ESC_AUTH="$a"; IMP_ESC_MODELO="$m"
@@ -350,6 +350,14 @@ _imp_login() {
         codex)
             local rc=0
             timeout 25 podman exec --user agente -e CODEX_HOME=/home/agente/.codex "$c" codex login status >/dev/null 2>&1 || rc=$?
+            case "$rc" in 0) IMP_LOGIN=sim ;; 1) IMP_LOGIN=nao ;; esac ;;
+        gemini)
+            local rc=0
+            timeout 15 podman exec --user agente "$c" test -s /home/agente/.gemini/oauth_creds.json >/dev/null 2>&1 || rc=$?
+            case "$rc" in 0) IMP_LOGIN=sim ;; 1) IMP_LOGIN=nao ;; esac ;;
+        antigravity)
+            local rc=0
+            timeout 25 podman exec --user agente "$c" agy login --status >/dev/null 2>&1 || rc=$?
             case "$rc" in 0) IMP_LOGIN=sim ;; 1) IMP_LOGIN=nao ;; esac ;;
     esac
 }
@@ -488,8 +496,8 @@ _imp_agentes() {
             *) _imp_item inconclusivo container "$slug" "nao consegui ler o estado de $c." "rode de novo"; continue ;;
         esac
         case "$prov" in
-            claude|codex) ;;
-            *) _imp_item inconclusivo login "$slug" "o registro nao diz se o agente usa Claude ou Codex (provedor: '$(printf '%s' "$prov" | _imp_limpa 30)'), entao nao conferi o login nem a prova." "confira com: dgclaw agente listar"; continue ;;
+            claude|codex|gemini|antigravity) ;;
+            *) _imp_item inconclusivo login "$slug" "o registro nao diz se o agente usa Claude, Codex, Gemini ou Antigravity (provedor: '$(printf '%s' "$prov" | _imp_limpa 30)'), entao nao conferi o login nem a prova." "confira com: dgclaw agente listar"; continue ;;
         esac
         if ! _imp_escolha "$slug" "$c"; then
             _imp_item inconclusivo login "$slug" "nao consegui saber qual provedor, forma de pagar e modelo o agente usa de verdade (provedor.json e runner.json ilegiveis ou fora do formato), entao nao conferi o login nem a prova." "confira o provedor do agente no painel e rode de novo"

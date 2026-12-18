@@ -10,7 +10,7 @@ import { erro, json, lerCorpo } from "../http-util.js";
 import type { GerenteDeSessoes } from "../sessoes.js";
 import type { Sessao } from "../sessao.js";
 import { ErroCatalogo, rotulo, validar, type Catalogo } from "./catalogo.js";
-import { provedorDoVocabulario } from "./escolha.js";
+import { provedorDoVocabulario, type NomeProvedor } from "./escolha.js";
 import { lerCanais } from "./canais.js";
 import { Conferidor, conferirProvedor } from "./conferido.js";
 import { ErroDeLogin, LoginAssistido } from "./login.js";
@@ -133,9 +133,13 @@ export async function tratarRotasDeProvedor(
               telegram:
                 escolha.provedor === "codex"
                   ? "indisponivel_no_codex"
-                  : lerCanais(s.config.cwd, false).telegram.ligado
-                    ? "ligado"
-                    : "desligado",
+                  : escolha.provedor === "gemini"
+                    ? "indisponivel_no_gemini"
+                    : escolha.provedor === "antigravity"
+                      ? "indisponivel_no_antigravity"
+                      : lerCanais(s.config.cwd, false).telegram.ligado
+                        ? "ligado"
+                        : "desligado",
             },
           }
         : {};
@@ -170,7 +174,7 @@ export async function tratarRotasDeProvedor(
         400,
         "CHAVE_NAO_AQUI",
         `Esta rota não aceita chave nem segredo (${segredo} parece um). A chave de API vai pelo Cofre do painel.`,
-        "guardar a chave no Cofre do painel (OPENAI_API_KEY ou ANTHROPIC_API_KEY) e aqui mandar só { provedor, auth, modelo }",
+        "guardar a chave no Cofre do painel (OPENAI_API_KEY, ANTHROPIC_API_KEY ou GEMINI_API_KEY) e aqui mandar só { provedor, auth, modelo }",
       );
       return true;
     }
@@ -178,7 +182,7 @@ export async function tratarRotasDeProvedor(
     if (!s) return true;
     const { provedor, auth, modelo, reiniciar } = corpo as { provedor?: unknown; auth?: unknown; modelo?: unknown; reiniciar?: unknown };
     if (typeof provedor !== "string" || !provedor.trim()) {
-      erro(res, 400, "PROVEDOR_OBRIGATORIO", 'Falta o campo "provedor" (claude ou codex).', "mandar { provedor, auth, modelo } no corpo");
+      erro(res, 400, "PROVEDOR_OBRIGATORIO", 'Falta o campo "provedor" (claude, codex, gemini ou antigravity).', "mandar { provedor, auth, modelo } no corpo");
       return true;
     }
     if (auth !== undefined && typeof auth !== "string") {
@@ -209,7 +213,7 @@ export async function tratarRotasDeProvedor(
       erro(res, 400, "ESCOLHA_INVALIDA", msg, "escolher entre os provedores, formas de pagar e modelos do catálogo (GET /api/provedor mostra a escolha atual)");
       return true;
     }
-    const e = { provedor: valida.provedor as "claude" | "codex", auth: valida.auth, modelo: valida.modelo };
+    const e = { provedor: valida.provedor as NomeProvedor, auth: valida.auth, modelo: valida.modelo };
     try {
       s.definirEscolha(e);
     } catch (err) {

@@ -126,8 +126,7 @@
     },
     "gemini": {
       "nome": "Gemini CLI",
-      "disponivel": false,
-      "motivo": "desenhado, entra depois do sábado",
+      "disponivel": true,
       "binario": "gemini",
       "instalar": "npm install -g @google/gemini-cli",
       "auth": {
@@ -135,18 +134,158 @@
           "nome": "na assinatura",
           "explica": "Entrar com a sua conta Google e usar a cota gratuita ou do seu plano Google.",
           "conferir": "",
-          "logar": "gemini"
+          "logar": "gemini",
+          "limpar": [
+            "GEMINI_API_KEY",
+            "GOOGLE_API_KEY",
+            "GOOGLE_AI_API_KEY",
+            "GOOGLE_GENAI_USE_VERTEXAI",
+            "GOOGLE_CLOUD_PROJECT"
+          ]
         },
         "api": {
           "nome": "na API",
           "explica": "Pagar só pelo que usar, direto na conta de desenvolvedor do Google. Precisa de uma chave, que fica no Cofre do painel.",
           "variavel": "GEMINI_API_KEY",
-          "ondeCriar": "https://aistudio.google.com/apikey"
+          "ondeCriar": "https://aistudio.google.com/apikey",
+          "limpar": [
+            "GOOGLE_API_KEY",
+            "GOOGLE_AI_API_KEY",
+            "GOOGLE_GENAI_USE_VERTEXAI"
+          ]
         }
       },
       "canaisTelegram": false,
       "modeloPadrao": "",
-      "modelos": []
+      "modelos": [
+        {
+          "id": "gemini-2.5-pro",
+          "nome": "Gemini 2.5 Pro",
+          "apelidos": [
+            "pro"
+          ]
+        },
+        {
+          "id": "gemini-2.5-flash",
+          "nome": "Gemini 2.5 Flash",
+          "apelidos": [
+            "flash"
+          ]
+        },
+        {
+          "id": "gemini-2.5-flash-lite",
+          "nome": "Gemini 2.5 Flash-Lite",
+          "apelidos": [
+            "flash-lite",
+            "lite"
+          ]
+        },
+        {
+          "id": "gemini-3-pro-preview",
+          "nome": "Gemini 3 Pro (Preview)",
+          "apelidos": [
+            "3-pro"
+          ]
+        },
+        {
+          "id": "gemini-3-flash-preview",
+          "nome": "Gemini 3 Flash (Preview)",
+          "apelidos": [
+            "3-flash"
+          ]
+        }
+      ]
+    },
+    "antigravity": {
+      "nome": "Antigravity",
+      "disponivel": true,
+      "binario": "agy",
+      "instalar": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+      "auth": {
+        "assinatura": {
+          "nome": "na assinatura",
+          "explica": "Entrar com a sua conta Google Antigravity (Google AI Pro, Ultra, Workspace, Enterprise ou Pay As You Go) e usar modelos como Gemini 4 Neon, Carbon, Hydrogen e Orchestrator.",
+          "conferir": "agy login --status",
+          "logar": "agy login --no-browser",
+          "limpar": [
+            "GEMINI_API_KEY",
+            "GOOGLE_API_KEY",
+            "GOOGLE_AI_API_KEY"
+          ]
+        },
+        "api": {
+          "nome": "na API",
+          "explica": "Usar o Antigravity CLI com a sua própria chave do Google AI Studio (GEMINI_API_KEY), pagando só pelo que usar.",
+          "variavel": "GEMINI_API_KEY",
+          "ondeCriar": "https://aistudio.google.com/apikey",
+          "limpar": [
+            "GOOGLE_API_KEY",
+            "GOOGLE_AI_API_KEY"
+          ]
+        }
+      },
+      "canaisTelegram": false,
+      "modeloPadrao": "",
+      "modelos": [
+        {
+          "id": "gemini-4-neon",
+          "nome": "Gemini 4 Neon",
+          "apelidos": [
+            "neon"
+          ]
+        },
+        {
+          "id": "gemini-4-neon-xhigh",
+          "nome": "Gemini 4 Neon (Extra)",
+          "apelidos": [
+            "neon-xhigh",
+            "neon-extra"
+          ]
+        },
+        {
+          "id": "gemini-4-carbon",
+          "nome": "Gemini 4 Carbon",
+          "apelidos": [
+            "carbon"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "nome": "Gemini 4 Hydrogen",
+          "apelidos": [
+            "hydrogen"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen-xhigh",
+          "nome": "Gemini 4 Hydrogen (Extra)",
+          "apelidos": [
+            "hydrogen-xhigh",
+            "hydrogen-extra"
+          ]
+        },
+        {
+          "id": "orchestrator",
+          "nome": "Orchestrator",
+          "apelidos": [
+            "orch"
+          ]
+        },
+        {
+          "id": "claude-opus-5-5",
+          "nome": "Claude Opus 5.5 (Antigravity)",
+          "apelidos": [
+            "opus"
+          ]
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "nome": "Claude Sonnet 5.5 (Antigravity)",
+          "apelidos": [
+            "sonnet"
+          ]
+        }
+      ]
     }
   }
 }

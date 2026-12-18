@@ -84,7 +84,7 @@ Uso:  dgclaw [--ensaio] <comando> [opcoes]
 Agentes
   dgclaw agente criar <slug> --nome "<Nome>" [opcoes]
       Cria um agente novo: uma maquina propria, com painel e conversa. Opcoes:
-        --provedor claude|codex          (padrao: claude)
+        --provedor claude|codex|gemini|antigravity (padrao: claude)
         --auth assinatura|api            (padrao: assinatura)
         --modelo <modelo>                (padrao: o da conta)
         --papel "<o que ele faz>"        --jeito "<como ele fala>"
@@ -383,7 +383,7 @@ exigir_ferramentas() {
 exigir_casa_sem_link() {
     local casa="$1" h="$2" slug="$3" refazer="$4" p real
     for p in "$casa" "$h" "$h/.dgclaw" "$h/.dgclaw/panel" "$h/.dgclaw/logs" "$h/.plataforma" \
-             "$h/.plataforma/dgchat" "$h/.claude" "$h/.codex" "$h/memory" \
+             "$h/.plataforma/dgchat" "$h/.claude" "$h/.codex" "$h/.gemini" "$h/.agents" "$h/memory" \
              "$h/.dgclaw/config.sh" "$h/.dgclaw/panel/config.json" "$h/.dgclaw/logs/permissoes.log" \
              "$h/.dgclaw/tela" "$h/.dgclaw/tela/vnc.senha" \
              "$h/.dgclaw/canal-desejado" "$h/.plataforma/dgchat.mcp.json" "$h/.plataforma/identidade.md" \
@@ -681,6 +681,8 @@ regravar_identidade_md() {
 gerar_runner_json() {
     local provider="local-cli"
     [ "$C_PROVEDOR" = codex ] && provider="codex-cli"
+    [ "$C_PROVEDOR" = gemini ] && provider="gemini-cli"
+    [ "$C_PROVEDOR" = antigravity ] && provider="antigravity-cli"
     # shellcheck disable=SC2016 # os $ sao variaveis do jq
     jq -n \
         --arg slug "$C_SLUG" --arg nome "$C_NOME" --arg provider "$provider" \
@@ -696,6 +698,7 @@ gerar_runner_json() {
                              DGCHAT_OUTBOUND: "/home/agente/.plataforma/dgchat/outbound.jsonl",
                              DGCHAT_ENTREGA: "disco",
                              CODEX_HOME: "/home/agente/.codex",
+                             GEMINI_CLI_HOME: "/home/agente",
                              DGCLAW_WORKSPACE: "/home/agente",
                              DGCLAW_CONFIG: "/home/agente/.dgclaw/config.sh",
                              DGCLAW_AGENTE_ID: $slug,
@@ -798,7 +801,7 @@ montar_casa() {
     # o runner.json diz o que o agente pode (permissionMode, ferramentas) e nao pode ser
     # reescrito por ele. O estado do runner vai para home/.plataforma/runner-state.json.
     criar_pasta 755 0:0 "$casa/runner"
-    criar_pasta 700 "$ug" "$h" "$casa/segredos" "$h/.claude" "$h/.codex"
+    criar_pasta 700 "$ug" "$h" "$casa/segredos" "$h/.claude" "$h/.codex" "$h/.gemini" "$h/.agents"
     criar_pasta 755 "$ug" "$h/.plataforma" "$h/.plataforma/dgchat" "$h/.dgclaw/logs" \
         "$h/.dgclaw/panel" "$h/memory"
     # .dgclaw e do agente e so dele (700): o dgclaw-agente grava canais.json ali dentro.
@@ -1551,6 +1554,8 @@ rodar_isolamento() {
 registrar_agente() {
     local transcripts anterior instancia
     if [ "$C_PROVEDOR" = codex ]; then transcripts="$C_HOME/.codex/sessions"
+    elif [ "$C_PROVEDOR" = gemini ]; then transcripts="$C_HOME/.gemini/tmp"
+    elif [ "$C_PROVEDOR" = antigravity ]; then transcripts="$C_HOME/.gemini/antigravity-cli/brain"
     else transcripts="$C_HOME/.claude/projects/-home-agente"; fi
     if [ "$ENSAIO" = 1 ]; then
         info "[ensaio] registraria o agente $C_SLUG em $DG_AGENTES_JSON"
@@ -1629,7 +1634,7 @@ agente_criar() {
                  "exemplo: ana, suporte-vendas"
     [ "$C_SLUG" != admin ] || falha "o nome curto 'admin' e reservado ao agente de sistema." "escolha outro nome curto."
     [ -n "$C_NOME" ] || falha "faltou o nome do agente (--nome)." "exemplo: dgclaw agente criar $C_SLUG --nome \"Ana\""
-    case "$C_PROVEDOR" in claude|codex) ;; *) falha "provedor '$C_PROVEDOR' nao existe." "use --provedor claude ou --provedor codex." ;; esac
+    case "$C_PROVEDOR" in claude|codex|gemini|antigravity) ;; *) falha "provedor '$C_PROVEDOR' nao existe." "use --provedor claude, --provedor codex, --provedor gemini ou --provedor antigravity." ;; esac
     case "$C_AUTH" in assinatura|api) ;; *) falha "autenticacao '$C_AUTH' nao existe." "use --auth assinatura ou --auth api." ;; esac
     case "$canal" in chat|telegram|whatsapp) ;; *) falha "canal '$canal' nao existe." "use --canal chat, telegram ou whatsapp." ;; esac
     C_CANAL="$canal"
@@ -1976,6 +1981,8 @@ regravar_config_sh() {
     v=""; [ -f "$rj" ] && v="$(jq -r '.config.provider // empty' "$rj" 2>/dev/null)"
     case "$v" in
         codex-cli) v=codex ;;
+        gemini-cli) v=gemini ;;
+        antigravity-cli) v=antigravity ;;
         local-cli) v=claude ;;
         *) v="$(config_sh_valor "$alvo" DGCLAW_PROVEDOR)" || exit $? ;;
     esac

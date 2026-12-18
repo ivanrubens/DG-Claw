@@ -29,8 +29,10 @@ import { ErroDeMotor } from "./provedores/motor.js";
 import { ErroEnviosDemais, ErroTextoGrandeDemais } from "./sessao/digitacao.js";
 import { MAX_BYTES_DIRETOS_ESPERANDO, SEM_TECLA_PARA_FORCAR_MS } from "./sessao/constantes.js";
 import { MOTIVO_CAIXA_COM_RASCUNHO, MOTIVO_ENVIO_PENDENTE, MOTIVO_NAO_ENTROU, MOTIVO_RECUSA_DE_ENTRADA } from "./sessao/fila.js";
+import { mensagensDaSessaoAntigravity } from "./provedores/antigravity-sessoes.js";
 import { acharRolloutPorId, mensagensDoRollout } from "./provedores/codex-rollout.js";
 import { erroDeLoginSuperado } from "./sessao/login.js";
+import { mensagensDaSessaoGemini } from "./provedores/gemini-sessoes.js";
 
 /** O estado de uma sessão como o painel e a API o veem. A paralela leva o campo
  *  extra `sessao`; a principal só o leva quando pedido (`?todas=1`), para a
@@ -807,6 +809,10 @@ export function criarServidor(gerente: GerenteDeSessoes): http.Server {
             // O Codex grava a conversa no rollout, e não no transcript do Claude.
             const arquivo = acharRolloutPorId(sessao.estado.sessionId, sessao.codexHomeAtual());
             msgs = arquivo ? mensagensDoRollout(arquivo, limite, sessao.segredosParaMascara()) : null;
+          } else if (sessao.escolhaAtual().provedor === "gemini") {
+            msgs = mensagensDaSessaoGemini(sessao.estado.sessionId, sessao.geminiHomeAtual(), limite, sessao.segredosParaMascara());
+          } else if (sessao.escolhaAtual().provedor === "antigravity") {
+            msgs = mensagensDaSessaoAntigravity(sessao.estado.sessionId, sessao.antigravityDataDirAtual(), limite, sessao.segredosParaMascara());
           } else {
             msgs = ultimasMensagens(sessao.estado.sessionId, limite, sessao.estado.config.envExtra?.CLAUDE_CONFIG_DIR, sessao.segredosParaMascara());
           }

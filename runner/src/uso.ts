@@ -23,7 +23,7 @@ export interface JanelaDeUso {
 }
 export type Janela = JanelaDeUso | null;
 
-export type ProvedorDeUso = "claude" | "codex";
+export type ProvedorDeUso = "claude" | "codex" | "gemini" | "antigravity";
 export type FonteDeUso = "statusline" | "rollout";
 
 export interface Uso {
@@ -206,7 +206,9 @@ export class MedidorDeUso {
     }
     try {
       const o = JSON.parse(cru) as unknown;
-      if (!ehObjeto(o) || (o.provedor !== "claude" && o.provedor !== "codex")) throw new Error("falta o campo provedor (claude ou codex)");
+      if (!ehObjeto(o) || (o.provedor !== "claude" && o.provedor !== "codex" && o.provedor !== "gemini" && o.provedor !== "antigravity")) {
+        throw new Error("falta o campo provedor (claude, codex, gemini ou antigravity)");
+      }
       this.uso = {
         provedor: o.provedor,
         sessao_5h: janelaDoDisco(o.sessao_5h),

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # install.sh: instala o DG Claw v1 no servidor (o "host").
 #
-#   sudo ./install.sh --usuario <nome> [--dominio <dominio>] [--provedor claude|codex]
+#   sudo ./install.sh --usuario <nome> [--dominio <dominio>] [--provedor claude|codex|gemini|antigravity]
 #                     [--proxy-existente | --sem-proxy-existente] [--porta-painel <N>]
 #                     [--faixa-rede <A.B.0.0/16>]
 #                     [--senha-stdin] [--novo-primeiro-acesso]
@@ -88,7 +88,7 @@ Instala o DG Claw neste servidor: painel com HTTPS, Admin e a base para criar ag
   --atras-de-tunel      servidor sem IP publico, com o acesso de fora por um tunel (Cloudflare):
                         exige --dominio, usa certificado interno do Caddy e nao abre as portas 80 e 443
   --sem-tunel           desliga o modo de tunel gravado por uma instalacao anterior
-  --provedor claude|codex
+  --provedor claude|codex|gemini|antigravity
                         com qual assinatura o Admin trabalha (padrao: o que estiver logado aqui)
   --proxy-existente     para servidor que ja tem nginx, Caddy ou tunel nas portas 80 e 443: nao instala
                         Caddy, nao mexe no ufw, deixa o DG Claw Web so em 127.0.0.1 e mostra no fim o
@@ -175,8 +175,8 @@ validar_args() {
             "use so o nome, sem https:// e sem barra, por exemplo: painel.minhaempresa.com.br"
     fi
     case "$PROVEDOR_ARG" in
-        ""|claude|codex) ;;
-        *) falha "o provedor '$PROVEDOR_ARG' nao existe." "use --provedor claude ou --provedor codex." ;;
+        ""|claude|codex|gemini|antigravity) ;;
+        *) falha "o provedor '$PROVEDOR_ARG' nao existe." "use --provedor claude, --provedor codex, --provedor gemini ou --provedor antigravity." ;;
     esac
     if [ -n "$ARG_PORTA_PAINEL" ]; then porta_painel_exigir "$ARG_PORTA_PAINEL" "opcao --porta-painel"; fi
     if [ -n "$ARG_FAIXA_REDE" ]; then faixa_rede_exigir "$ARG_FAIXA_REDE" "opcao --faixa-rede"; fi
@@ -1025,13 +1025,21 @@ detectar_provedor() {
         PROVEDOR=claude
     elif [ -f "$R/root/.codex/auth.json" ]; then
         PROVEDOR=codex
+    elif [ -f "$R/root/.gemini/oauth_creds.json" ]; then
+        PROVEDOR=gemini
+    elif command -v agy >/dev/null 2>&1 && agy login --status >/dev/null 2>&1; then
+        PROVEDOR=antigravity
     elif command -v claude >/dev/null 2>&1; then
         PROVEDOR=claude
     elif command -v codex >/dev/null 2>&1; then
         PROVEDOR=codex
+    elif command -v gemini >/dev/null 2>&1; then
+        PROVEDOR=gemini
+    elif command -v agy >/dev/null 2>&1; then
+        PROVEDOR=antigravity
     else
         PROVEDOR=claude
-        aviso "nao achei o Claude nem o Codex logado neste servidor; vou configurar o Admin para o Claude. Se voce usa o Codex, rode de novo com --provedor codex."
+        aviso "nao achei o Claude, o Codex, o Gemini CLI nem o Antigravity logado neste servidor; vou configurar o Admin para o Claude. Se voce usa outro motor, rode de novo com --provedor codex, --provedor gemini ou --provedor antigravity."
     fi
 }
 
@@ -2058,6 +2066,12 @@ configurar_admin() {
     if [ "$PROVEDOR" = codex ]; then
         provider_runner="codex-cli"
         transcripts="/root/.codex/sessions"
+    elif [ "$PROVEDOR" = gemini ]; then
+        provider_runner="gemini-cli"
+        transcripts="/root/.gemini/tmp"
+    elif [ "$PROVEDOR" = antigravity ]; then
+        provider_runner="antigravity-cli"
+        transcripts="/root/.gemini/antigravity-cli/brain"
     else
         provider_runner="local-cli"
         transcripts="/root/.claude/projects/-opt-dgclaw-admin"
@@ -2085,6 +2099,7 @@ configurar_admin() {
                                  DGCHAT_OUTBOUND: ($admin + "/.plataforma/dgchat/outbound.jsonl"),
                                  DGCHAT_ENTREGA: "disco",
                                  CODEX_HOME: "/root/.codex",
+                                 GEMINI_CLI_HOME: "/root",
                                  DGCLAW_WORKSPACE: $admin,
                                  DGCLAW_CONFIG: ($admin + "/.dgclaw/config.sh"),
                                  DGCLAW_MONITOR_DONO: "admin",
@@ -2101,7 +2116,7 @@ configurar_admin() {
         fi
         # O Admin roda como root em bypassPermissions: sem esta chave o Claude Code abre o aviso
         # "Bypass Permissions mode" e o Enter do runner escolhe "No, exit" (loop, 16/10/2026).
-        if [ "$PROVEDOR" != codex ]; then
+        if [ "$PROVEDOR" = claude ]; then
             garantir_pular_aviso_bypass "$R/root/.claude/settings.json"
         fi
         jq -n --arg admin "$p_admin" --arg app "$p_app" '

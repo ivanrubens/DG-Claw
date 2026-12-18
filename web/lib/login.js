@@ -12,7 +12,13 @@ const OI_PRAZO_PADRAO_MS = 60 * 1000;
 const OI_PASSO_PADRAO_MS = 1500;
 const OI_JANELA_MS = 10 * 60 * 1000;
 
-const nomeDoProvedor = (p) => (/codex/i.test(String(p || '')) ? 'Codex' : 'Claude');
+const nomeDoProvedor = (p) => {
+  const id = PROV.idDoProvedor(p);
+  if (id === 'codex') return 'Codex';
+  if (id === 'gemini') return 'Gemini CLI';
+  if (id === 'antigravity') return 'Antigravity';
+  return 'Claude';
+};
 
 function criarLogin({ runner, conversa, log, agora, oiPrazoMs, oiPassoMs, provedores }) {
   const relogio = agora || (() => Date.now());
@@ -40,9 +46,9 @@ function criarLogin({ runner, conversa, log, agora, oiPrazoMs, oiPassoMs, proved
     const r = await runner.provedor(agente, 3000);
     if (r.ok) {
       const d = r.dados;
-      return { provedor: nomeDoProvedor(d.provedor).toLowerCase(), auth: typeof d.auth === 'string' ? d.auth : null, conferido: d.conferido && typeof d.conferido === 'object' ? d.conferido : null };
+      return { provedor: PROV.idDoProvedor(d.provedor), auth: typeof d.auth === 'string' ? d.auth : null, conferido: d.conferido && typeof d.conferido === 'object' ? d.conferido : null };
     }
-    return { provedor: nomeDoProvedor(agente.provedor).toLowerCase(), auth: null, conferido: null };
+    return { provedor: PROV.idDoProvedor(agente.provedor), auth: null, conferido: null };
   }
 
   /** As três consultas juntas (runner, provedor e estado). Quem decide o que mostrar é quem chama. */
@@ -68,8 +74,8 @@ function criarLogin({ runner, conversa, log, agora, oiPrazoMs, oiPassoMs, proved
     ]);
     const d = pr.ok ? pr.dados : null;
     const prov = pr.ok
-      ? { provedor: nomeDoProvedor(d.provedor).toLowerCase(), auth: typeof d.auth === 'string' ? d.auth : null, conferido: d.conferido && typeof d.conferido === 'object' ? d.conferido : null }
-      : { provedor: nomeDoProvedor(agente.provedor).toLowerCase(), auth: null, conferido: null };
+      ? { provedor: PROV.idDoProvedor(d.provedor), auth: typeof d.auth === 'string' ? d.auth : null, conferido: d.conferido && typeof d.conferido === 'object' ? d.conferido : null }
+      : { provedor: PROV.idDoProvedor(agente.provedor), auth: null, conferido: null };
     return { lg, prov, est, fresco: !!(d && d.fresco === true) };
   }
 

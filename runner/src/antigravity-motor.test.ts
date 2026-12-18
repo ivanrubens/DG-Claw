@@ -1,0 +1,311 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { montarAmbiente } from "./provedores/ambiente.js";
+import { ANTIGRAVITY_HOOK_HANDLER_SOURCE } from "./provedores/antigravity-hook-source.js";
+import {
+  caminhoTranscriptAntigravity,
+  inspecionarSessaoDoAntigravity,
+  mensagensDaSessaoAntigravity,
+} from "./provedores/antigravity-sessoes.js";
+import {
+  antigravityDataDirDe,
+  argsDePermissaoDoAntigravity,
+  motorAntigravity,
+} from "./provedores/antigravity.js";
+import { carregar } from "./provedores/catalogo.js";
+import { conferirProvedor, interpretarStatusDoAntigravity } from "./provedores/conferido.js";
+import { provedorDoVocabulario, providerDoRunner } from "./provedores/escolha.js";
+import { motorDe } from "./provedores/motores.js";
+import type { CtxMotor } from "./provedores/motor.js";
+import { caixaIdentificada, caixaVaziaNaTela, estadoDaCaixa } from "./sessao/telas.js";
+
+function temp(prefixo: string): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), `dgclaw-agy-${prefixo}-`));
+}
+
+function criarCtx(base: string, overrides: Partial<CtxMotor> = {}): CtxMotor {
+  const cwd = path.join(base, "casa");
+  const hooks = path.join(base, "hooks");
+  const estado = path.join(base, "estado");
+  fs.mkdirSync(cwd, { recursive: true });
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.mkdirSync(estado, { recursive: true });
+  const cat = carregar();
+  return {
+    id: "ana",
+    slug: "ana",
+    papel: "principal",
+    doAdmin: false,
+    porta: 4300,
+    cwd,
+    config: {
+      name: "Ana",
+      cwd,
+      initialPrompt: "",
+      provider: "antigravity-cli",
+      permissionMode: "bypassPermissions",
+    },
+    escolha: { provedor: "antigravity", auth: "assinatura", modelo: "gemini-4-neon" },
+    catalogo: cat,
+    env: { HOME: path.join(base, "home"), PATH: process.env.PATH ?? "/usr/bin" },
+    chaveDoModoPresente: true,
+    variavelDoModo: null,
+    pastaDeHooks: hooks,
+    pastaDeEstado: estado,
+    identidade: { arquivo: null, texto: null },
+    settings: null,
+    nonce: "fedcba0987654321fedcba0987654321",
+    canalTelegram: false,
+    novoId: null,
+    extrasDoMotor: [],
+    limpezas: [],
+    a: (area) => area,
+    ...overrides,
+  };
+}
+
+test("registro e vocabulário reconhecem antigravity, antigravity-cli e agy", () => {
+  assert.equal(provedorDoVocabulario("antigravity"), "antigravity");
+  assert.equal(provedorDoVocabulario("antigravity-cli"), "antigravity");
+  assert.equal(provedorDoVocabulario("agy"), "antigravity");
+  assert.equal(providerDoRunner("antigravity"), "antigravity-cli");
+  assert.equal(motorDe("antigravity"), motorAntigravity);
+  assert.equal(motorAntigravity.binario, "agy");
+});
+
+test("argsDePermissaoDoAntigravity traduz permissionMode para flags do agy", () => {
+  assert.deepEqual(argsDePermissaoDoAntigravity("bypassPermissions"), ["--dangerously-skip-permissions"]);
+  assert.deepEqual(argsDePermissaoDoAntigravity("auto"), ["--mode", "auto"]);
+  assert.deepEqual(argsDePermissaoDoAntigravity("acceptEdits"), ["--mode", "accept-edits"]);
+  assert.deepEqual(argsDePermissaoDoAntigravity("default"), []);
+  assert.deepEqual(argsDePermissaoDoAntigravity(undefined), []);
+});
+
+test("argsNova e argsRetomar montam --model e --conversation", () => {
+  const ctx = criarCtx(temp("args"));
+  assert.deepEqual(motorAntigravity.argsNova(ctx), ["--dangerously-skip-permissions", "--model", "gemini-4-neon"]);
+  assert.deepEqual(motorAntigravity.argsRetomar(ctx, "conv-77"), [
+    "--conversation",
+    "conv-77",
+    "--dangerously-skip-permissions",
+    "--model",
+    "gemini-4-neon",
+  ]);
+});
+
+test("ambiente do Antigravity limpa GEMINI_API_KEY na assinatura e mantém no modo api", () => {
+  const cat = carregar();
+  const base = {
+    PATH: "/usr/bin",
+    GEMINI_API_KEY: "AIzaSySecretKey1234567890",
+    GOOGLE_API_KEY: "AIzaSyOtherKey1234567890",
+  };
+  const ass = montarAmbiente({ base, provedor: "antigravity", auth: "assinatura", catalogo: cat, cofre: new Set(["GEMINI_API_KEY"]) });
+  assert.equal(ass.env.GEMINI_API_KEY, undefined);
+  assert.equal(ass.env.GOOGLE_API_KEY, undefined);
+
+  const api = montarAmbiente({ base, provedor: "antigravity", auth: "api", catalogo: cat, cofre: new Set(["GEMINI_API_KEY"]) });
+  assert.equal(api.env.GEMINI_API_KEY, "AIzaSySecretKey1234567890");
+  assert.equal(api.chaveDoModoPresente, true);
+  assert.equal(api.env.GOOGLE_API_KEY, undefined);
+});
+
+test("preparar grava hooks.json, mcp_config.json preservando existentes e --settings isolado", async () => {
+  const base = temp("prep");
+  const cwd = path.join(base, "casa");
+  fs.mkdirSync(path.join(cwd, ".agents"), { recursive: true });
+  fs.writeFileSync(path.join(cwd, ".agents", "hooks.json"), JSON.stringify({ "user-hook": { enabled: true } }));
+  fs.writeFileSync(path.join(cwd, ".agents", "mcp_config.json"), JSON.stringify({ mcpServers: { existente: { command: "echo" } } }));
+
+  const mcpPath = path.join(base, "dgchat.mcp.json");
+  fs.writeFileSync(
+    mcpPath,
+    JSON.stringify({
+      mcpServers: {
+        dgchat: {
+          command: "node",
+          args: ["/opt/dgclaw/app/scripts/dgchat-mcp/server.mjs"],
+          env: { DGCHAT_AGENT: "principal", EXTRA: "ok" },
+        },
+        remoto: { url: "http://127.0.0.1:9000/mcp" },
+      },
+    }),
+  );
+  const idPath = path.join(base, "identidade.md");
+  fs.writeFileSync(idPath, "Você é a Ana no Antigravity.");
+
+  const ctx = criarCtx(base, {
+    escolha: { provedor: "antigravity", auth: "api", modelo: "gemini-4-carbon" },
+    config: {
+      name: "Ana",
+      cwd,
+      initialPrompt: "",
+      provider: "antigravity-cli",
+      permissionMode: "bypassPermissions",
+      mcpConfig: mcpPath,
+    },
+    env: {
+      HOME: path.join(base, "home"),
+      GEMINI_API_KEY: "AIzaSyKey1234567890",
+      DGCHAT_AGENT: "ana-card",
+      DGCHAT_OUTBOUND: "/tmp/out.jsonl",
+    },
+    identidade: { arquivo: idPath, texto: "Você é a Ana no Antigravity." },
+  });
+
+  await motorAntigravity.preparar(ctx);
+
+  const hooksJson = JSON.parse(fs.readFileSync(path.join(cwd, ".agents", "hooks.json"), "utf8")) as Record<string, any>;
+  assert.ok(hooksJson["user-hook"], "preserva hook existente do usuário");
+  assert.equal(hooksJson["dgclaw-runner"].enabled, true);
+  assert.ok(hooksJson["dgclaw-runner"].SessionStart[0].command.includes("--context-file"));
+  assert.ok(hooksJson["dgclaw-runner"].PreInvocation[0].command.includes("--event UserPromptSubmit"));
+  assert.ok(hooksJson["dgclaw-runner"].Stop[0].command.includes("--event Stop"));
+
+  const mcpJson = JSON.parse(fs.readFileSync(path.join(cwd, ".agents", "mcp_config.json"), "utf8")) as Record<string, any>;
+  assert.ok(mcpJson.mcpServers.existente, "preserva servidor MCP existente");
+  assert.equal(mcpJson.mcpServers.dgchat.command, "node");
+  assert.equal(mcpJson.mcpServers.dgchat.env.DGCHAT_AGENT, "ana-card");
+  assert.equal(mcpJson.mcpServers.dgchat.env.EXTRA, "ok");
+  assert.equal(mcpJson.mcpServers.remoto.serverUrl, "http://127.0.0.1:9000/mcp");
+
+  const idx = ctx.extrasDoMotor.indexOf("--settings");
+  assert.ok(idx >= 0);
+  const settingsPath = ctx.extrasDoMotor[idx + 1];
+  const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8")) as Record<string, any>;
+  assert.deepEqual(settings.trustedWorkspaces, [cwd]);
+  assert.equal(settings.modelProvider, "gemini");
+
+  for (const limpar of ctx.limpezas) limpar();
+  assert.equal(fs.existsSync(settingsPath), false);
+});
+
+test("motivoSemLogin e conferirProvedor verificam agy login --status e modo api", async () => {
+  const base = temp("status");
+  const binDir = path.join(base, "bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  const fakeAgy = path.join(binDir, "agy");
+  fs.writeFileSync(
+    fakeAgy,
+    "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 1.5.25; exit 0; fi\nexit \"${FAKE_AGY_EXIT:-0}\"\n",
+    { mode: 0o755 },
+  );
+
+  const envBase = { PATH: `${binDir}:${process.env.PATH ?? ""}`, HOME: path.join(base, "home") };
+
+  const okAss = await conferirProvedor({ provedor: "antigravity", auth: "assinatura", env: { ...envBase, FAKE_AGY_EXIT: "0" } });
+  assert.equal(okAss.ok, true);
+  assert.equal(okAss.metodo, "assinatura");
+
+  const semAss = await conferirProvedor({ provedor: "antigravity", auth: "assinatura", env: { ...envBase, FAKE_AGY_EXIT: "1" } });
+  assert.equal(semAss.ok, false);
+  assert.equal(semAss.motivo, "sem_credencial");
+
+  const ctxLogado = criarCtx(base, { env: { ...envBase, FAKE_AGY_EXIT: "0" } });
+  assert.equal(motorAntigravity.motivoSemLogin(ctxLogado), null);
+
+  const ctxDeslogado = criarCtx(base, { env: { ...envBase, FAKE_AGY_EXIT: "1" } });
+  assert.equal(motorAntigravity.motivoSemLogin(ctxDeslogado)?.tipo, "login");
+
+  const okApi = await conferirProvedor({
+    provedor: "antigravity",
+    auth: "api",
+    env: { ...envBase, GEMINI_API_KEY: "AIzaSyKey1234567890" },
+  });
+  assert.equal(okApi.ok, true);
+  assert.equal(interpretarStatusDoAntigravity(null, "api", false).motivo, "sem_credencial");
+});
+
+test("inspecionarSessaoDoAntigravity e mensagensDaSessaoAntigravity lêem e mascaram transcript.jsonl", () => {
+  const home = temp("brain");
+  const dataDir = antigravityDataDirDe({ HOME: home });
+  assert.equal(inspecionarSessaoDoAntigravity("sem-id", dataDir).estado, "nao-existe");
+
+  const arq = caminhoTranscriptAntigravity("conv-42", dataDir);
+  fs.mkdirSync(path.dirname(arq), { recursive: true });
+  fs.writeFileSync(
+    arq,
+    [
+      JSON.stringify({ role: "user", content: "Oi Neon, segredo AIzaSuperSegredo123456" }),
+      JSON.stringify({ role: "assistant", content: [{ text: "Olá! Tudo pronto." }] }),
+    ].join("\n") + "\n",
+  );
+
+  assert.equal(inspecionarSessaoDoAntigravity("conv-42", dataDir).estado, "achou");
+  assert.deepEqual(mensagensDaSessaoAntigravity("conv-42", dataDir, 10, ["AIzaSuperSegredo123456"]), [
+    { role: "user", text: "Oi Neon, segredo [segredo oculto]" },
+    { role: "assistant", text: "Olá! Tudo pronto." },
+  ]);
+});
+
+test("telas.ts reconhece caixa de composição do Antigravity com marcador '>'", () => {
+  const bordaCima = "╭" + "─".repeat(60) + "╮";
+  const bordaBaixo = "╰" + "─".repeat(60) + "╯";
+  const vazia = [bordaCima, "│ >                                                          │", bordaBaixo, "  Gemini 4 Neon (High)"].join("\n");
+  assert.equal(caixaIdentificada(vazia, { provedor: "antigravity" }), true);
+  assert.equal(caixaVaziaNaTela(vazia, { provedor: "antigravity" }), true);
+  const preenchida = [bordaCima, "│ > oi antigravity                                           │", bordaBaixo, "  Gemini 4 Neon (High)"].join("\n");
+  assert.equal(estadoDaCaixa(preenchida, "oi antigravity", { provedor: "antigravity" }), "mesmo-texto");
+});
+
+test("runner-antigravity-hook.mjs envia camelCase, subagentId e injectSteps no SessionStart", async () => {
+  const base = temp("hook");
+  const script = path.join(base, "runner-antigravity-hook.mjs");
+  const idFile = path.join(base, "identidade.md");
+  fs.writeFileSync(script, ANTIGRAVITY_HOOK_HANDLER_SOURCE, "utf8");
+  fs.writeFileSync(idFile, "Instruções da Ana", "utf8");
+
+  const recebidos: Array<Record<string, unknown>> = [];
+  const srv = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      recebidos.push(JSON.parse(body));
+      res.writeHead(200);
+      res.end("ok");
+    });
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  const porta = (srv.address() as { port: number }).port;
+
+  const rodarHook = (args: string[], input: Record<string, unknown>) =>
+    new Promise<{ status: number | null; stdout: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [script, ...args], { stdio: ["pipe", "pipe", "pipe"] });
+      let stdout = "";
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (c) => { stdout += c; });
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, stdout }));
+      child.stdin.end(JSON.stringify(input));
+    });
+
+  try {
+    const r1 = await rodarHook(
+      ["--agent", "ana", "--port", String(porta), "--nonce", "n1", "--event", "SessionStart", "--context-file", idFile],
+      { conversationId: "conv-1", rootConversationId: "conv-1", cwd: "/tmp" },
+    );
+    assert.equal(r1.status, 0);
+    const out1 = JSON.parse(r1.stdout);
+    assert.equal(out1.injectSteps[0].systemMessage.systemMessage, "Instruções da Ana");
+    assert.equal(recebidos[0].sessionId, "conv-1");
+    assert.equal(recebidos[0].subagentId, null);
+
+    const r2 = await rodarHook(
+      ["--agent", "ana", "--port", String(porta), "--nonce", "n1", "--event", "PreToolUse"],
+      { conversationId: "sub-9", rootConversationId: "conv-1", cwd: "/tmp", toolCall: { id: "tc-1", name: "run_command" } },
+    );
+    assert.equal(r2.status, 0);
+    assert.deepEqual(JSON.parse(r2.stdout), {});
+    assert.equal(recebidos[1].sessionId, "conv-1");
+    assert.equal(recebidos[1].subagentId, "sub-9");
+    assert.equal(recebidos[1].toolName, "run_command");
+    assert.equal(recebidos[1].toolUseId, "tc-1");
+  } finally {
+    await new Promise<void>((r) => srv.close(() => r()));
+  }
+});

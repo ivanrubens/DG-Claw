@@ -3,7 +3,7 @@
 # e Claude), manda um pedido, espera, le a resposta e fecha. Roda DENTRO do container, como "agente".
 #
 # Uso:
-#   dgclaw-card abrir --provedor codex|claude [--auth assinatura|api|token] [--modelo M] --titulo "T"
+#   dgclaw-card abrir --provedor codex|claude|gemini|antigravity [--auth assinatura|api|token] [--modelo M] --titulo "T"
 #                     (--pedido "texto" | --pedido-arquivo F | pedido pelo stdin)
 #                     [--monitor --entregue "criterio de entregue" [--cada MIN]]
 #                     [--espera-turno SEG]
@@ -169,8 +169,8 @@ campo() { printf '%s' "$RESP" | jq -r "$1 // empty" 2>/dev/null || true; }
 # Como "campo", mas devolve "false" quando o valor e false (o "// empty" do jq descartaria o false). Ausente ou outro tipo: vazio.
 campo_booleano() { printf '%s' "$RESP" | jq -r "if ($1 | type) == \"boolean\" then $1 | tostring else empty end" 2>/dev/null || true; }
 
-nome_do_provedor() { # $1 = codex|claude|vazio
-  case "$1" in codex) echo "Codex" ;; claude) echo "Claude" ;; *) echo "provedor" ;; esac
+nome_do_provedor() { # $1 = codex|claude|gemini|antigravity|vazio
+  case "$1" in codex) echo "Codex" ;; claude) echo "Claude" ;; gemini) echo "Gemini CLI" ;; antigravity) echo "Antigravity" ;; *) echo "provedor" ;; esac
 }
 
 # Fala do jeito que o agente pode repassar ao dono, e sai com o codigo certo.
@@ -266,7 +266,7 @@ cmd_abrir() {
       *) die "opcao desconhecida em 'abrir': '$1'. Veja 'dgclaw-card ajuda'." ;;
     esac
   done
-  case "$provedor" in codex|claude) ;; *) die "--provedor precisa ser codex ou claude (recebido: '${provedor}')." ;; esac
+  case "$provedor" in codex|claude|gemini|antigravity) ;; *) die "--provedor precisa ser codex, claude, gemini ou antigravity (recebido: '${provedor}')." ;; esac
   case "$auth" in ""|assinatura|api|token) ;; *) die "--auth precisa ser assinatura, api ou token (recebido: '$auth')." ;; esac
   if ! [[ "$espera" =~ ^[0-9]{1,4}$ ]] || [ $((10#$espera)) -gt 3600 ]; then
     die "--espera-turno precisa ser um numero inteiro de segundos, de 0 a 3600 (0 desliga; recebido: '$espera'). Nenhum card foi aberto."

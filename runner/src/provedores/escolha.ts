@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { carregar, catalogoDeEmergencia, validar, ErroCatalogo, type Catalogo } from "./catalogo.js";
 
-export type NomeProvedor = "claude" | "codex";
+export type NomeProvedor = "claude" | "codex" | "gemini" | "antigravity";
 export type OrigemDaEscolha = "provedor.json" | "descritor" | "padrao";
 
 export interface Escolha {
@@ -40,8 +40,8 @@ export interface Problema {
 
 export const ESCOLHA_PADRAO: Escolha = { provedor: "claude", auth: "assinatura", modelo: "" };
 
-/** O vocabulário do runner.json (`local-cli`, `codex-cli`) e o do catálogo (`claude`,
- *  `codex`) são o mesmo conjunto com dois nomes. O catálogo é o do painel. */
+/** O vocabulário do runner.json (`local-cli`, `codex-cli`, `gemini-cli`, `antigravity-cli`) e o do
+ *  catálogo (`claude`, `codex`, `gemini`, `antigravity`) são o mesmo conjunto com dois nomes. */
 export function provedorDoVocabulario(valor: string): NomeProvedor | null {
   switch (valor.trim().toLowerCase()) {
     case "claude":
@@ -51,13 +51,23 @@ export function provedorDoVocabulario(valor: string): NomeProvedor | null {
     case "codex":
     case "codex-cli":
       return "codex";
+    case "gemini":
+    case "gemini-cli":
+      return "gemini";
+    case "antigravity":
+    case "antigravity-cli":
+    case "agy":
+      return "antigravity";
     default:
       return null;
   }
 }
 
-export function providerDoRunner(p: NomeProvedor): "local-cli" | "codex-cli" {
-  return p === "codex" ? "codex-cli" : "local-cli";
+export function providerDoRunner(p: NomeProvedor): "local-cli" | "codex-cli" | "gemini-cli" | "antigravity-cli" {
+  if (p === "codex") return "codex-cli";
+  if (p === "gemini") return "gemini-cli";
+  if (p === "antigravity") return "antigravity-cli";
+  return "local-cli";
 }
 
 function texto(v: unknown): string | undefined {

@@ -195,7 +195,7 @@ function criarCofreRotas({ config, runner, cofre, voz, log, entregar, esperaAvis
 
     if (!b.provedor || !b.auth) {
       if (!chave) return repassarComoChegou();
-      enviaJson(res, 400, { error: 'Faltou escolher o provedor e a forma de pagar.', howToFix: 'Mande provedor (claude ou codex) e auth (assinatura, token ou api).' });
+      enviaJson(res, 400, { error: 'Faltou escolher o provedor e a forma de pagar.', howToFix: 'Mande provedor (claude, codex, gemini ou antigravity) e auth (assinatura, token ou api).' });
       return undefined;
     }
 
@@ -231,7 +231,7 @@ function criarCofreRotas({ config, runner, cofre, voz, log, entregar, esperaAvis
       }
       const g = cofre.guardar(agente, {
         envName: variavel, valor: chave,
-        provedor: escolha.provedor === 'codex' ? 'openai' : (escolha.auth === 'token' ? 'claude-assinatura' : 'anthropic'),
+        provedor: escolha.provedor === 'codex' ? 'openai' : (escolha.provedor === 'gemini' || escolha.provedor === 'antigravity') ? 'google' : (escolha.auth === 'token' ? 'claude-assinatura' : 'anthropic'),
         quem: usuario, origem: 'tela',
       });
       if (g.erro) {

@@ -121,8 +121,8 @@ test("GET /api/provedor: formato, conferência sem e-mail nem orgId, login e can
   assert.equal(r.corpo.conferido.metodo, "assinatura");
   assert.equal(r.corpo.conferido.detalhe, "Conta do Claude conectada (plano max).");
   assert.deepEqual(r.corpo.login, { estado: "nenhum" });
-  // os CLIs falsos do teste (claude e codex) estão no PATH, então os dois provedores liberados do catálogo aparecem
-  assert.deepEqual(r.corpo.disponiveis, ["claude", "codex"]);
+  // os CLIs falsos do teste (claude e codex) estão no PATH; outros CLIs instalados na máquina (gemini, agy) também podem aparecer
+  assert.ok(r.corpo.disponiveis.includes("claude") && r.corpo.disponiveis.includes("codex"));
   assert.deepEqual(r.corpo.canais, { telegram: "desligado" });
   const texto = JSON.stringify(r.corpo);
   for (const p of ["fulano", "example.com", "org-0123", "Organizacao"]) assert.equal(texto.includes(p), false, p);
@@ -160,7 +160,7 @@ test("POST /api/provedor valida pelo catálogo, em português", async () => {
   const casos: Array<[Record<string, unknown>, RegExp]> = [
     [{ provedor: "codex", auth: "token" }, /Forma de pagar 'token' não existe para Codex/],
     [{ provedor: "claude", auth: "assinatura", modelo: "gpt-5" }, /O modelo informado não existe para Claude/],
-    [{ provedor: "gemini", auth: "api" }, /Gemini CLI ainda não está disponível/],
+    [{ provedor: "gemini", auth: "token" }, /Forma de pagar 'token' não existe para Gemini CLI/],
     [{ provedor: "xyz" }, /Provedor 'xyz' não existe/],
   ];
   for (const [corpo, esperado] of casos) {
@@ -674,9 +674,12 @@ test("provedoresDisponiveis: precisa estar liberado no catálogo E ter o program
   assert.deepEqual(provedoresDisponiveis(cat, pasta), ["claude", "codex"]);
   assert.deepEqual(provedoresDisponiveis(cat, ""), [], "PATH vazio: nenhum");
   assert.deepEqual(provedoresDisponiveis(cat, undefined), []);
-  // gemini está no catálogo como indisponível: nunca entra, mesmo com o programa instalado
+  // gemini está liberado no catálogo: entra quando o binário existe no PATH
   fs.writeFileSync(path.join(pasta, "gemini"), "#!/bin/sh\n", { mode: 0o755 });
-  assert.equal(provedoresDisponiveis(cat, pasta).includes("gemini"), false);
+  assert.deepEqual(provedoresDisponiveis(cat, pasta), ["claude", "codex", "gemini"]);
+  // provedor marcado como indisponível no catálogo nunca entra, mesmo com o programa instalado
+  const catIndisp = { ...cat, provedores: { ...cat.provedores, gemini: { ...cat.provedores.gemini, disponivel: false } } };
+  assert.equal(provedoresDisponiveis(catIndisp, pasta).includes("gemini"), false);
 });
 
 test("GET /api/provedor?fresco=1: refaz a conferência sem o cache e diz `fresco: true`; sem o pedido o campo não existe", async () => {

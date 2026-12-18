@@ -12,7 +12,11 @@ import { montarCtx, montarIdentidade } from "./configuracao.js";
 import { COLUNAS_DO_TERMINAL, linhasDoTerminal, RESUME_MORREU_CEDO_MS } from "./constantes.js";
 import { inspecionarRolloutPorId } from "../provedores/codex-rollout.js";
 import { configDirDoClaude } from "../provedores/claude.js";
+import { antigravityDataDirDe } from "../provedores/antigravity.js";
+import { inspecionarSessaoDoAntigravity } from "../provedores/antigravity-sessoes.js";
 import { codexHomeDe } from "../provedores/codex.js";
+import { inspecionarSessaoDoGemini } from "../provedores/gemini-sessoes.js";
+import { geminiHomeDe } from "../provedores/gemini.js";
 import { inspecionarArquivoDaSessao } from "../transcript.js";
 import { cancelarQuietoDeBoot, cancelarStopPendente, encerrarPedidos } from "./eventos.js";
 import { cancelarReintentoDaFila, devolverNaoEnviados, devolverSemRecibo } from "./fila.js";
@@ -98,6 +102,30 @@ function conversaNoDisco(s: Sessao, ctx: CtxMotor, sessionId: string): { existe:
       return { existe: true, rollout: null };
     }
     return { existe: r.estado === "achou", rollout: r.estado === "achou" ? r.arquivo : null };
+  }
+  if (s.motor.provedor === "gemini") {
+    const home = ctx.env.GEMINI_CLI_HOME ?? geminiHomeDe({ auth: ctx.escolha.auth, env: ctx.env, cwd: ctx.cwd, id: ctx.id });
+    const r = inspecionarSessaoDoGemini(sessionId, home);
+    if (r.estado === "inconclusivo") {
+      log.aviso(
+        s.a("pty"),
+        `não consegui conferir se o histórico da sessão ${sessionId} do Gemini está no disco (${r.motivo}); mantenho o --resume em vez de abandonar a conversa`,
+      );
+      return { existe: true, rollout: null };
+    }
+    return { existe: r.estado === "achou", rollout: null };
+  }
+  if (s.motor.provedor === "antigravity") {
+    const dataDir = antigravityDataDirDe(ctx.env);
+    const r = inspecionarSessaoDoAntigravity(sessionId, dataDir);
+    if (r.estado === "inconclusivo") {
+      log.aviso(
+        s.a("pty"),
+        `não consegui conferir se o histórico da sessão ${sessionId} do Antigravity está no disco (${r.motivo}); mantenho o --conversation em vez de abandonar a conversa`,
+      );
+      return { existe: true, rollout: null };
+    }
+    return { existe: r.estado === "achou", rollout: null };
   }
   const r = inspecionarArquivoDaSessao(sessionId, configDirDoClaude(ctx));
   if (r.estado === "inconclusivo") {
@@ -276,7 +304,7 @@ async function subirSerializado(s: Sessao, modo: "retomar" | "nova", geracaoNoPe
   if (conversa && !conversa.existe) {
     log.aviso(
       s.a("pty"),
-      `não retomo a sessão ${s.estado.sessionId}: o histórico dela não está no disco (${s.motor.provedor === "codex" ? "rollout do Codex" : "transcript do Claude"} sem esse id), ` +
+      `não retomo a sessão ${s.estado.sessionId}: o histórico dela não está no disco (${s.motor.provedor === "codex" ? "rollout do Codex" : s.motor.provedor === "gemini" ? "sessão do Gemini" : s.motor.provedor === "antigravity" ? "transcript do Antigravity" : "transcript do Claude"} sem esse id), ` +
         `o que quase sempre quer dizer que ela morreu antes de o primeiro pedido virar turno. ` +
         `Subo uma sessão NOVA e guardo a antiga em previousSessionId`,
     );
@@ -310,7 +338,7 @@ async function subirSerializado(s: Sessao, modo: "retomar" | "nova", geracaoNoPe
     s.spawnSemRetomada = true;
     log.info(
       s.a("pty"),
-      `sessão nova ${novo ?? "(o id será descoberto no rollout do Codex)"}` +
+      `sessão nova ${novo ?? (s.motor.provedor === "gemini" ? "(o id será descoberto pelo hook do Gemini)" : s.motor.provedor === "antigravity" ? "(o id será descoberto pelo hook do Antigravity)" : "(o id será descoberto no rollout do Codex)")}` +
         (s.estado.previousSessionId ? ` (anterior guardada: ${s.estado.previousSessionId})` : ""),
     );
   }

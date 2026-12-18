@@ -32,8 +32,10 @@ import { log } from "./logger.js";
 import { MascaraDeFluxo, segredosConhecidos } from "./mascara.js";
 import { type ResultadoDoAmbiente, nomesDoCofre } from "./provedores/ambiente.js";
 import type { Catalogo } from "./provedores/catalogo.js";
+import { antigravityDataDirDe } from "./provedores/antigravity.js";
 import { codexHomeDe } from "./provedores/codex.js";
-import { type CamposDeEscolha, type Escolha, type EscolhaEfetiva, type SaidaDaEscolha, gravarProvedorJson, resolverEscolha } from "./provedores/escolha.js";
+import { geminiHomeDe } from "./provedores/gemini.js";
+import { type CamposDeEscolha, type Escolha, type EscolhaEfetiva, type NomeProvedor, type SaidaDaEscolha, gravarProvedorJson, resolverEscolha } from "./provedores/escolha.js";
 import type { CtxMotor, Motor, Recusa } from "./provedores/motor.js";
 import { motorDe } from "./provedores/motores.js";
 import { parar, pararEEsperar, recusarPorRestricaoComContencao, reviver, subir, suspender, trocarPorSessaoLimpa } from "./sessao/ciclo.js";
@@ -508,7 +510,7 @@ export class Sessao extends EventEmitter {
   /** O CODEX_HOME do último spawn (o que `preparar` pôs no ambiente); null no Claude e antes do primeiro spawn. */
   codexHomeUsado: string | null = null;
   /** O que o último spawn usou de fato; null antes do primeiro. */
-  emUso: { provedor: "claude" | "codex"; auth: string } | null = null;
+  emUso: { provedor: NomeProvedor; auth: string } | null = null;
 
   codexHome(): string | null {
     return this.codexHomeUsado;
@@ -682,22 +684,39 @@ export class Sessao extends EventEmitter {
   }
 
   /** O ambiente que o spawn de `escolha` usaria, sem efeito colateral nenhum (serve à conferência). */
-  ambienteDaEscolha(escolha: Escolha, catalogo: Catalogo): ResultadoDoAmbiente & { codexHome: string | null } {
+  ambienteDaEscolha(escolha: Escolha, catalogo: Catalogo): ResultadoDoAmbiente & { codexHome: string | null; geminiHome: string | null } {
     const amb = montarAmbienteBase(this, escolha, catalogo);
     let codexHome: string | null = null;
+    let geminiHome: string | null = null;
     if (escolha.provedor === "codex") {
       codexHome = codexHomeDe({ auth: escolha.auth, env: amb.env, cwd: this.descritor.config.cwd, id: this.id });
       amb.env.CODEX_HOME = codexHome;
+    } else if (escolha.provedor === "gemini") {
+      geminiHome = geminiHomeDe({ auth: escolha.auth, env: amb.env, cwd: this.descritor.config.cwd, id: this.id });
+      amb.env.GEMINI_CLI_HOME = geminiHome;
     }
-    return { ...amb, codexHome };
+    return { ...amb, codexHome, geminiHome };
   }
-
 
   /** O CODEX_HOME desta sessão (onde ficam os rollouts), para o `GET /conversation` do Codex. */
   codexHomeAtual(): string {
     const e = this.escolhaVigente;
     const amb = this.ambienteDaEscolha({ ...e, provedor: "codex" }, this.lerEscolha().catalogo);
     return amb.codexHome as string;
+  }
+
+  /** O GEMINI_CLI_HOME desta sessão (onde ficam as sessões do Gemini CLI), para o `GET /conversation`. */
+  geminiHomeAtual(): string {
+    const e = this.escolhaVigente;
+    const amb = this.ambienteDaEscolha({ ...e, provedor: "gemini" }, this.lerEscolha().catalogo);
+    return amb.geminiHome as string;
+  }
+
+  /** O diretório de dados do Antigravity CLI (`~/.gemini/antigravity-cli`), para o `GET /conversation`. */
+  antigravityDataDirAtual(): string {
+    const e = this.escolhaVigente;
+    const amb = this.ambienteDaEscolha({ ...e, provedor: "antigravity" }, this.lerEscolha().catalogo);
+    return antigravityDataDirDe(amb.env);
   }
 
   // --- ciclo de vida ---------------------------------------------------------
@@ -719,9 +738,14 @@ export class Sessao extends EventEmitter {
       return {
         tipo: "login-expirado",
         mensagem: this.estado.error ?? `O login da conta de ${this.slug} expirou.`,
-        comoResolver: this.motor.provedor === "codex"
-          ? "reconectar a conta do agente pela conversa (cartão de login) ou rodando `codex login --device-auth` no terminal dele"
-          : "reconectar a conta do agente pela conversa (cartão de login) ou digitando /login no terminal dele",
+        comoResolver:
+          this.motor.provedor === "codex"
+            ? "reconectar a conta do agente pela conversa (cartão de login) ou rodando `codex login --device-auth` no terminal dele"
+            : this.motor.provedor === "gemini"
+              ? "reconectar a conta Google do agente pelo painel (Provedor do agente) ou rodando `gemini` no terminal dele"
+              : this.motor.provedor === "antigravity"
+                ? "reconectar a conta Google Antigravity do agente pelo painel (Provedor do agente) ou rodando `agy login --no-browser` no terminal dele"
+                : "reconectar a conta do agente pela conversa (cartão de login) ou digitando /login no terminal dele",
       };
     }
     if (this.estado.status === "errored" && this.estado.statusReason === "runner:restricao-conta") {

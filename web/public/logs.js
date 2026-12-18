@@ -13,7 +13,7 @@
 })(this, function (raiz) {
   const TIPOS = [['mensagem', 'Mensagens'], ['comando', 'Comandos'], ['arquivo', 'Arquivos'], ['ferramenta', 'Ferramentas'], ['sistema', 'Sistema']];
   const ROTULO_TIPO = { mensagem: 'Mensagem', comando: 'Comando', arquivo: 'Arquivo', ferramenta: 'Ferramenta', sistema: 'Sistema' };
-  const ROTULO_MOTOR = { claude: 'Claude', codex: 'Codex' };
+  const ROTULO_MOTOR = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity' };
   const ROTULO_ESTADO = { ok: 'Lida', parcial: 'Parcial', vazia: 'Vazia', ausente: 'Ausente', ilegivel: 'Ilegível', nao_verificada: 'Não verificada' };
   const ROTULO_PAPEL = { pessoa: 'Pessoa', agente: 'Agente', sistema: 'Sistema' };
   const TIPOS_COM_RESULTADO = ['comando', 'arquivo', 'ferramenta'];
