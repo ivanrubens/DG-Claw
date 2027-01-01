@@ -185,8 +185,11 @@ test("preparar grava hooks.json, mcp_config.json preservando existentes e --sett
   assert.ok(idx >= 0);
   const settingsPath = ctx.extrasDoMotor[idx + 1];
   const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8")) as Record<string, any>;
+  assert.equal(settings.colorScheme, "terminal");
   assert.deepEqual(settings.trustedWorkspaces, [cwd]);
   assert.equal(settings.modelProvider, "gemini");
+  const userSettings = JSON.parse(fs.readFileSync(path.join(base, "home", ".gemini", "antigravity-cli", "settings.json"), "utf8")) as Record<string, any>;
+  assert.equal(userSettings.colorScheme, "terminal");
 
   for (const limpar of ctx.limpezas) limpar();
   assert.equal(fs.existsSync(settingsPath), false);

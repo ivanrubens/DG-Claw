@@ -123,9 +123,19 @@ export function prepararMcpDoAntigravity(ctx: CtxMotor): string | null {
   return mcpFile;
 }
 
+export function garantirOnboardingDoAntigravity(ctx: CtxMotor): void {
+  const dir = antigravityDataDirDe(ctx.env);
+  const arquivo = path.join(dir, "settings.json");
+  const atual = lerJsonObjeto(arquivo);
+  if (typeof atual.colorScheme === "string" && atual.colorScheme.trim()) return;
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  gravarJsonAtomico(arquivo, { ...atual, colorScheme: "terminal" });
+}
+
 export function prepararSettingsDoAntigravity(ctx: CtxMotor): { arquivo: string; limpar: () => void } {
   fs.mkdirSync(ctx.pastaDeHooks, { recursive: true });
   const settings: Record<string, unknown> = {
+    colorScheme: "terminal",
     trustedWorkspaces: [ctx.cwd],
   };
   if (ctx.escolha.auth === "api") {
@@ -199,6 +209,7 @@ export const motorAntigravity: Motor = {
 
     instalarHooksDoAntigravity(ctx);
     prepararMcpDoAntigravity(ctx);
+    garantirOnboardingDoAntigravity(ctx);
 
     const s = prepararSettingsDoAntigravity(ctx);
     ctx.extrasDoMotor.push("--settings", s.arquivo);
