@@ -1014,6 +1014,30 @@ exigir_claude() {
         "instale o Claude Code (https://code.claude.com/docs/en/setup), rode: echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.bashrc && source ~/.bashrc, entre na sua assinatura rodando: claude, e rode o instalador de novo. Se voce usa o Codex, rode com --provedor codex."
 }
 
+# Quando o Admin usa Gemini CLI ou Antigravity, garante o binario no host apos instalar o Node/npm.
+garantir_cli_google_no_host() {
+    [ -z "$R" ] && [ "$ENSAIO" != 1 ] || return 0
+    if [ "$PROVEDOR" = gemini ] && ! command -v gemini >/dev/null 2>&1; then
+        passo "Instalando o Gemini CLI no servidor"
+        npm install -g @google/gemini-cli || falha "nao consegui instalar o @google/gemini-cli." "rode: npm install -g @google/gemini-cli"
+        ok "Gemini CLI instalado"
+    elif [ "$PROVEDOR" = antigravity ] && ! command -v agy >/dev/null 2>&1; then
+        passo "Instalando o Antigravity CLI (agy) no servidor"
+        local tmp_agy
+        tmp_agy="$(mktemp)"
+        if curl --proto '=https' --tlsv1.2 -fsSL https://antigravity.google/cli/install.sh -o "$tmp_agy" && bash "$tmp_agy"; then
+            rm -f "$tmp_agy"
+            if [ -x /root/.local/bin/agy ] && ! command -v agy >/dev/null 2>&1; then
+                install -m 755 /root/.local/bin/agy /usr/local/bin/agy
+            fi
+            ok "Antigravity CLI instalado"
+        else
+            rm -f "$tmp_agy"
+            falha "nao consegui instalar o Antigravity CLI (agy)." "instale o agy manualmente e rode o instalador de novo."
+        fi
+    fi
+}
+
 detectar_provedor() {
     local atual
     atual="$(env_valor DGCLAW_PROVEDOR_ADMIN)"
@@ -3034,6 +3058,7 @@ main() {
     checar_cpu
     exigir_claude
     instalar_pacotes
+    garantir_cli_google_no_host
     if [ "$ENSAIO" != 1 ]; then
         python3 -I "$SCRIPT_DIR/scripts/podman-subids.py" "$R/etc" ||
             falha "nao consegui reservar os IDs de isolamento do navegador." "confira a reserva containers nas tabelas de IDs subordinados da VPS."

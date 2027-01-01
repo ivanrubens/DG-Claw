@@ -118,6 +118,15 @@ test("saída diferente de 0 vira falhou, com mensagem em português e sem a saí
   assert.equal(JSON.stringify(v).includes("ABCD-12345"), false, "o código não fica na mensagem de falha");
 });
 
+test("binário ausente no PATH recusa antes de spawnar com LOGIN_NAO_INICIOU", () => {
+  const login = new LoginAssistido();
+  assert.throws(
+    () => login.iniciar({ sessao: "s1", provedor: "gemini", env: { PATH: "/caminho/que/nao/existe" }, cwd: amb.casa, aoConcluir: () => undefined }),
+    (e: Error & { status?: number; code?: string }) =>
+      e instanceof ErroDeLogin && e.status === 500 && e.code === "LOGIN_NAO_INICIOU" && /gemini/.test(e.message),
+  );
+});
+
 test("passou do prazo: mata o login e marca falhou", async () => {
   const login = new LoginAssistido(400);
   iniciar(login, "claude");

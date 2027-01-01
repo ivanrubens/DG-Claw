@@ -11,6 +11,8 @@
 // A saída do CLI fica SÓ em memória e é descartada ao terminar. O log registra apenas
 // "login iniciado/concluído/falhou, código de saída N": no link há um estado de OAuth
 // e na saída do Codex pode haver outras coisas que não pertencem a um arquivo de log.
+import fs from "node:fs";
+import path from "node:path";
 import pty from "node-pty";
 import { log } from "../logger.js";
 import type { NomeProvedor } from "./escolha.js";
@@ -93,6 +95,19 @@ export function extrairLinkDoAntigravity(bruto: string): string | null {
   return limparSaida(bruto).match(RE_LINK_ANTIGRAVITY)?.[0] ?? null;
 }
 
+function binarioNoPath(nome: string, pathDoAmbiente: string | undefined): boolean {
+  for (const pasta of (pathDoAmbiente ?? "").split(path.delimiter)) {
+    if (!pasta) continue;
+    try {
+      fs.accessSync(path.join(pasta, nome), fs.constants.X_OK);
+      return true;
+    } catch {
+      /* segue para a próxima pasta */
+    }
+  }
+  return false;
+}
+
 function nomeDoProvedor(p: NomeProvedor): string {
   if (p === "codex") return "Codex";
   if (p === "gemini") return "Gemini CLI";
@@ -156,6 +171,14 @@ export class LoginAssistido {
         : p.provedor === "gemini"
           ? { ...p.env, NO_BROWSER: "true", BROWSER: "/bin/true" }
           : { ...p.env };
+    if (!binarioNoPath(binario, p.env.PATH)) {
+      throw new ErroDeLogin(
+        `O programa '${binario}' (${nome}) não está instalado neste ambiente (não foi encontrado no PATH).`,
+        500,
+        "LOGIN_NAO_INICIOU",
+        `instalar o '${binario}' no ambiente deste agente e tentar de novo`,
+      );
+    }
     let proc: pty.IPty;
     try {
       // Colunas de sobra: um link comprido quebrado em duas linhas não seria achado.
@@ -251,7 +274,8 @@ export class LoginAssistido {
       }
       return;
     }
-    this.ultimos.set(c.sessao, { estado: "falhou", mensagem: mensagemDeFalha(nome, c.provedor) });
+    const antesDoLink = c.visao.estado === "aguardando_link";
+    this.ultimos.set(c.sessao, { estado: "falhou", mensagem: mensagemDeFalha(nome, c.provedor, antesDoLink, codigo) });
     log.aviso("login", `login do ${nome} falhou, código de saída ${codigo}`);
   }
 
@@ -292,7 +316,10 @@ export class LoginAssistido {
   }
 }
 
-function mensagemDeFalha(nome: string, provedor: NomeProvedor): string {
+function mensagemDeFalha(nome: string, provedor: NomeProvedor, antesDoLink: boolean, codigo: number): string {
+  if (antesDoLink) {
+    return `O processo de login do ${nome} fechou antes de gerar o link (código de saída ${codigo}). Confira se o programa funciona no terminal deste agente e tente de novo.`;
+  }
   return provedor === "codex"
     ? `O login do ${nome} não terminou. Confira se o código de dispositivo foi digitado na página certa e inicie de novo.`
     : `O login do ${nome} não terminou. Confira se o código colado é o da página de autorização e inicie de novo.`;
