@@ -30,7 +30,7 @@ export function arquivoDaCredencial(s: Sessao): string {
     return arquivoCredencialGemini(home);
   }
   if (s.motor.provedor === "antigravity") {
-    return antigravityDataDirDe(ctx.env);
+    return path.join(antigravityDataDirDe(ctx.env), "antigravity-oauth-token-unified");
   }
   return path.join(configDirDoClaude(ctx), ".credentials.json");
 }
