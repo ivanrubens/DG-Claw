@@ -21,7 +21,7 @@ Com um comando em primeiro plano rodando, a mensagem dele fica na fila até o co
      --pedido-arquivo /opt/dgclaw/admin/.dgclaw/pedido-<nome único>.md --monitor
      --entregue "relatório salvo e resumo enviado" --espera-turno 0`. Com `--espera-turno 0` a conversa fica livre
      na hora: confira o aceite depois, com `dgclaw-card estado <id>`, e apague o arquivo do pedido. O `--provedor` é
-     obrigatório (`claude` ou `codex`): use o da sua própria sessão. Sem `--auth` o card usa a assinatura; se a sua
+     obrigatório (`claude`, `codex`, `gemini` ou `antigravity`): use o da sua própria sessão. Sem `--auth` o card usa a assinatura; se a sua
      sessão usa `api` ou `token`, acrescente `--auth` com esse valor. A negativa da trava já traz os valores certos. Os detalhes do card estão mais abaixo.
    Na dúvida entre curta e longa, trate como longa. Se você roda no Codex e não tem subagente, faça direto
    só o que couber em menos de 1 minuto; o resto vai para um card.

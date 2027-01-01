@@ -179,7 +179,11 @@ PROVEDOR_JS='const fs = require("fs"), path = require("path");
 const base = process.argv[1], extras = process.argv.slice(2);
 const norm = (v) => {
   const s = (v == null || v === false ? "" : String(v)).trim().toLowerCase();
-  return (s === "claude" || s === "local-cli" || s === "claude-code") ? "claude" : (s === "codex" || s === "codex-cli") ? "codex" : "";
+  if (s === "claude" || s === "local-cli" || s === "claude-code") return "claude";
+  if (s === "codex" || s === "codex-cli") return "codex";
+  if (s === "gemini" || s === "gemini-cli") return "gemini";
+  if (s === "antigravity" || s === "antigravity-cli" || s === "agy") return "antigravity";
+  return "";
 };
 const ler = (arq) => {
   let fd;
@@ -238,7 +242,7 @@ _restricoes_provedor_parado() {
     printf '%s' "$txt" | timeout 5 jq -r "$_RESTRICOES_NORM"' if type == "object" then (.provedor // "" | norm) else "?" end' 2>/dev/null || printf '?'
 }
 # shellcheck disable=SC2016 # os $ sao variaveis do jq
-_RESTRICOES_NORM='def norm: tostring | ascii_downcase | gsub("^\\s+|\\s+$"; "") | if . == "claude" or . == "local-cli" or . == "claude-code" then "claude" elif . == "codex" or . == "codex-cli" then "codex" else "" end;'
+_RESTRICOES_NORM='def norm: tostring | ascii_downcase | gsub("^\\s+|\\s+$"; "") | if . == "claude" or . == "local-cli" or . == "claude-code" then "claude" elif . == "codex" or . == "codex-cli" then "codex" elif . == "gemini" or . == "gemini-cli" then "gemini" elif . == "antigravity" or . == "antigravity-cli" or . == "agy" then "antigravity" else "" end;'
 
 # _restricoes_sessoes_em_codex <casa> <container> <rodando 0|1>: lista (separada por "; ") as sessoes do agente que
 # rodam no Codex, ou cujo provedor nao deu para ler. Segue a ordem do runner (runner/src/provedores/escolha.ts): o
@@ -292,7 +296,11 @@ _restricoes_sessoes_em_codex() {
             fi
             [ -n "$res" ] || res=claude
         fi
-        [ "$res" != codex ] || achados+=("$nome: Codex")
+        case "$res" in
+            codex) achados+=("$nome: Codex") ;;
+            gemini) achados+=("$nome: Gemini CLI") ;;
+            antigravity) achados+=("$nome: Antigravity") ;;
+        esac
     done
     local IFS=';'
     [ "${#achados[@]}" -eq 0 ] || printf '%s' "${achados[*]}" | sed 's/;/; /g'
