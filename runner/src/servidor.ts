@@ -73,10 +73,12 @@ function visao(s: Sessao, comMeta: boolean): Record<string, unknown> {
   // (o recibo do Enter). Zero com a sessão ociosa quer dizer que nenhum pedido virou turno ainda.
   // `turnosAceitosSessao` conta só desde o sessionId atual (zera quando a conversa troca) e vem com o id a que se refere.
   const turnos = { turnosAceitos: s.promptsAceitos, turnosAceitosSessao: s.turnosDaSessao, turnosAceitosSessionId: s.estado.sessionId ?? null };
-  if (!comMeta && s.papel === "principal") return { ...s.estado, codexHome: s.codexHome(), ...turnos, ...extra };
+  const antigravityDataDir = s.motor.provedor === "antigravity" ? s.antigravityDataDirAtual() : null;
+  if (!comMeta && s.papel === "principal") return { ...s.estado, codexHome: s.codexHome(), antigravityDataDir, ...turnos, ...extra };
   return {
     ...s.estado,
     codexHome: s.codexHome(),
+    antigravityDataDir,
     ...turnos,
     ...extra,
     sessao: {

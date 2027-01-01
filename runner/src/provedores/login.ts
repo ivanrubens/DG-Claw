@@ -123,6 +123,7 @@ interface Corrente {
   visao: VisaoDoLogin;
   prazo: NodeJS.Timeout;
   cancelado: boolean;
+  confirmouMenu?: boolean;
   aoConcluir: () => void;
 }
 
@@ -222,7 +223,17 @@ export class LoginAssistido {
       if (link && c.visao.estado === "aguardando_link") c.visao = { estado: "aguardando_codigo", link };
     } else if (c.provedor === "antigravity") {
       const link = extrairLinkDoAntigravity(c.bruto);
-      if (link && c.visao.estado === "aguardando_link") c.visao = { estado: "aguardando_codigo", link };
+      if (link && c.visao.estado === "aguardando_link") {
+        c.visao = { estado: "aguardando_codigo", link };
+      } else if (!link && c.visao.estado === "aguardando_link" && !c.confirmouMenu && /continue with google/i.test(limparSaida(c.bruto))) {
+        // `agy login --no-browser` pode abrir o menu de método ("Continue with Google") antes de imprimir a URL.
+        c.confirmouMenu = true;
+        try {
+          c.proc.write("\r");
+        } catch {
+          /* PTY já encerrado */
+        }
+      }
     } else {
       const { link, codigo } = extrairDoCodex(c.bruto);
       if (link && codigo) c.visao = { estado: "aguardando_navegador", link, codigoDispositivo: codigo };

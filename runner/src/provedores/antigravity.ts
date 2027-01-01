@@ -77,7 +77,7 @@ export function instalarHooksDoAntigravity(ctx: CtxMotor): string {
   existente[CHAVE_HOOK_DGCLAW] = {
     enabled: true,
     SessionStart: [{ type: "command", command: `${base} --event SessionStart`, timeout: 10 }],
-    PreInvocation: [{ type: "command", command: `${base} --event UserPromptSubmit`, timeout: 10 }],
+    UserPromptSubmit: [{ type: "command", command: `${base} --event UserPromptSubmit`, timeout: 10 }],
     PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${base} --event PreToolUse`, timeout: 10 }] }],
     PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${base} --event PostToolUse`, timeout: 10 }] }],
     Stop: [{ type: "command", command: `${base} --event Stop`, timeout: 10 }],

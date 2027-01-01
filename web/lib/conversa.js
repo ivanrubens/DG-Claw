@@ -7,6 +7,7 @@ const path = require('node:path');
 const { paraContainer, provaAutoria } = require('./thread');
 const { criaInterceptor } = require('./token-telegram');
 const { acharRollout, ehRollout, confinar, raizesDeRollout } = require('./rollout');
+const { acharTranscriptAntigravity, ehTranscriptAntigravity, maisRecenteAntigravity, raizesDoAntigravity, criarLeitorAntigravity } = require('./antigravity');
 const { criarSubagentes } = require('./subagente');
 const { mascarar } = require('./mascara');
 const { motivoDoRunner } = require('./runner');
@@ -136,8 +137,9 @@ function teclasDaResposta(perguntas, respostas) {
 const NOME_ANONIMIZADO = /\/doc-[0-9a-f]{8}\.anon\.[a-z0-9]+\]$/;
 const NOTA_ANONIMIZADO = '[documento anonimizado: os dados pessoais foram trocados por marcadores como [PESSOA_1]. Mantenha os marcadores exatamente como estão.]';
 
-function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agora, gravaToken, alertas, comandos: comandosInjetado }) {
+function criarConversa({ config, runner, leitor, leitorRollout, leitorAntigravity, midia, log, agora, gravaToken, alertas, comandos: comandosInjetado }) {
   const comandos = comandosInjetado || criarComandos({ runner, log, agora });
+  const leitorAgy = leitorAntigravity || criarLeitorAntigravity({ log, tz: config && config.tz, midia });
   const alertasVersao = new Map();
   const juntadas = new Map();       // slug -> { chave, partes, msgs, versao }: a thread juntada da última leitura
   const tokenTelegram = criaInterceptor({ gravaToken });
@@ -145,6 +147,7 @@ function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agor
   const estadoRunner = new Map();   // slug -> { ts, promessa, valor }
   const arquivoPorSessao = new Map(); // `${slug}|${sessionId}` -> caminho
   const rolloutPorSessao = new Map(); // `${slug}|${sessionId}` -> rollout do Codex
+  const agyPorSessao = new Map();     // `${slug}|${sessionId}` -> transcript do Antigravity
   const ultimoArquivo = new Map();  // slug -> caminho (para quando o runner some)
   const atividadeAnterior = new Map(); // slug -> { chave, desde }
   const rotulos = new Map();        // slug -> { ts, valor }
@@ -274,31 +277,52 @@ function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agor
     return r;
   }
 
+  /** Antigravity: o transcript da sessão. Cache por sessão. Devolve { arquivo, procurados, erro }. */
+  function achaTranscriptAgyDaSessao(agente, sessionId, antigravityDataDir) {
+    const chave = `${agente.slug}|${sessionId}`;
+    const guardado = agyPorSessao.get(chave);
+    if (guardado && fs.existsSync(guardado)) return { arquivo: guardado, procurados: [] };
+    const r = acharTranscriptAntigravity(agente, sessionId, antigravityDataDir);
+    if (r.arquivo) agyPorSessao.set(chave, r.arquivo);
+    return r;
+  }
+
   /** { msgs, versao, avisos } da thread do agente. Nunca lança: problema vira aviso. */
   async function thread(agente) {
     const avisos = [];
     const r = await estado(agente);
     let arquivo = null;
+    const agyDir = r.ok && typeof r.estado.antigravityDataDir === 'string' && r.estado.antigravityDataDir.trim() ? r.estado.antigravityDataDir.trim() : null;
+    const ehAgy = !!agyDir || (r.ok && r.estado.emUso && r.estado.emUso.provedor === 'antigravity') || /antigravity|\bagy\b/i.test(String(agente.provedor || ''));
     if (r.ok && r.estado.sessionId) {
       const sid = String(r.estado.sessionId);
       const codexHome = typeof r.estado.codexHome === 'string' && r.estado.codexHome.trim() ? r.estado.codexHome.trim() : null;
-      // Com codexHome o motor é o Codex. Sem ele, o transcript do Claude vem primeiro e o rollout é a segunda chance.
-      if (!codexHome) arquivo = achaPorSessao(agente, sid);
       let rol = null;
-      if (!arquivo) {
-        rol = achaRolloutDaSessao(agente, sid, codexHome);
-        arquivo = rol.arquivo;
+      let agy = null;
+      if (ehAgy && !codexHome) {
+        agy = achaTranscriptAgyDaSessao(agente, sid, agyDir);
+        arquivo = agy.arquivo;
+      } else {
+        // Com codexHome o motor é o Codex. Sem ele, o transcript do Claude vem primeiro e o rollout é a segunda chance.
+        if (!codexHome) arquivo = achaPorSessao(agente, sid);
+        if (!arquivo) {
+          rol = achaRolloutDaSessao(agente, sid, codexHome);
+          arquivo = rol.arquivo;
+        }
       }
       if (!arquivo) {
         const onde = agente.transcripts_dir || '(transcripts_dir não configurado)';
         let motivo;
-        if (rol && rol.erro) motivo = `Não consegui localizar o registro Codex da sessão ${sid}: ${rol.erro}`;
+        if (agy && agy.erro) motivo = `Não consegui localizar o registro Antigravity da sessão ${sid}: ${agy.erro}`;
+        else if (agy) motivo = `Não achei o registro Antigravity da sessão ${sid}. Procurei em ${agy.procurados.join(', ')}.`;
+        else if (rol && rol.erro) motivo = `Não consegui localizar o registro Codex da sessão ${sid}: ${rol.erro}`;
         else if (codexHome) motivo = `Não achei o registro Codex da sessão ${sid}. Procurei em ${rol.procurados.join(', ')}.`;
         else motivo = `Não achei o registro da sessão ${sid} em ${onde}.${rol && rol.procurados.length ? ` Também procurei o rollout do Codex em ${rol.procurados.join(', ')}.` : ''}`;
         // Agente que nunca conversou (novo, sem login) não tem registro nenhum: é o estado normal,
         // então a tela não mostra faixa. A pessoa só vê um recado sem caminho de servidor nem termo técnico;
         // o detalhe vai para o log do Web.
-        if ((codexHome && rol && rol.erro) || ultimoArquivo.get(agente.slug) || maisRecente(agente)) {
+        const recente = ehAgy ? maisRecenteAntigravity(agente) : maisRecente(agente);
+        if ((agy && agy.erro) || (codexHome && rol && rol.erro) || ultimoArquivo.get(agente.slug) || recente) {
           avisos.push('Não consegui abrir o histórico desta conversa agora. As mensagens novas continuam chegando, e quem cuida do sistema pode ver o motivo no log do Web.');
         }
         const chaveFalta = `${agente.slug}|${sid}`;
@@ -317,11 +341,13 @@ function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agor
     } else if (!r.ok) {
       avisos.push(`O runner não respondeu (${r.erro}). Mostro a última conversa conhecida.`);
     }
-    if (!arquivo) arquivo = ultimoArquivo.get(agente.slug) || (r.ok && !r.estado.sessionId ? maisRecente(agente) : null) || (!r.ok ? maisRecente(agente) : null);
+    const recenteFallback = () => (ehAgy ? maisRecenteAntigravity(agente) : maisRecente(agente));
+    if (!arquivo) arquivo = ultimoArquivo.get(agente.slug) || (r.ok && !r.estado.sessionId ? recenteFallback() : null) || (!r.ok ? recenteFallback() : null);
     // incompleta: não deu para ler a conversa (há aviso e nada veio). Sem aviso, vazio é agente que nunca conversou.
     if (!arquivo) return { msgs: [], versao: 0, avisos, arquivo: null, incompleta: avisos.length > 0 };
     // Última guarda: o arquivo final, com realpath, precisa ficar dentro da raiz (atalho para fora é recusado).
     const eRollout = ehRollout(arquivo);
+    const eAgy = !eRollout && ehTranscriptAntigravity(arquivo);
     {
       let c;
       if (eRollout) {
@@ -329,6 +355,13 @@ function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agor
         if (!raizes.length) c = { erro: `Recusei ler ${arquivo}: o registro de ${agente.nome} não tem home_host para conferir. Nada foi lido.` };
         else {
           const tent = raizes.map((r) => confinar(arquivo, r, 'o registro Codex'));
+          c = tent.find((t) => !t.erro) || tent[0];
+        }
+      } else if (eAgy) {
+        const raizes = raizesDoAntigravity(agente);
+        if (!raizes.length) c = { erro: `Recusei ler ${arquivo}: o registro de ${agente.nome} não tem home_host para conferir. Nada foi lido.` };
+        else {
+          const tent = raizes.map((r) => confinar(arquivo, r, 'o transcript do Antigravity'));
           c = tent.find((t) => !t.erro) || tent[0];
         }
       } else {
@@ -344,9 +377,9 @@ function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agor
       arquivo = c.real;
     }
     ultimoArquivo.set(agente.slug, arquivo);
-    // Claude: a conversa é a de todas as sessões do agente. Codex: só o rollout da sessão (ver nota no relatório da mudança).
-    const arquivos = eRollout ? [arquivo] : sessoesDoClaude(agente, arquivo, avisos);
-    const fonte = eRollout && leitorRollout ? leitorRollout : leitor;
+    // Claude: a conversa é a de todas as sessões do agente. Codex e Antigravity: só o arquivo da sessão.
+    const arquivos = (eRollout || eAgy) ? [arquivo] : sessoesDoClaude(agente, arquivo, avisos);
+    const fonte = eRollout && leitorRollout ? leitorRollout : eAgy ? leitorAgy : leitor;
     const partes = []; const marcas = [];
     for (const a of arquivos) {
       try {
@@ -402,7 +435,7 @@ function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agor
       }
       const t = await thread(agente);
       if (!t.arquivo) return null;
-      const fonte = ehRollout(t.arquivo) && leitorRollout ? leitorRollout : leitor;
+      const fonte = ehRollout(t.arquivo) && leitorRollout ? leitorRollout : ehTranscriptAntigravity(t.arquivo) ? leitorAgy : leitor;
       return fonte.pendente ? fonte.pendente(t.arquivo, agente.slug) : null;
     } catch (e) {
       log('aviso', `Permissão de ${agente.nome}: não consegui descobrir o que ele quer fazer (${e.message}). O cartão aparece sem o detalhe.`);
@@ -417,7 +450,7 @@ function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agor
   async function autoriaDaPendencia(agente, id) {
     try {
       const t = await thread(agente);
-      if (!t.arquivo || ehRollout(t.arquivo)) return null;
+      if (!t.arquivo || ehRollout(t.arquivo) || ehTranscriptAntigravity(t.arquivo)) return null;
       const r = await estado(agente);
       const p = r.ok ? r.estado.pendentePermissao : null;
       const sub = p && p.toolUseId === id ? p.subagentId : null;
@@ -435,7 +468,7 @@ function criarConversa({ config, runner, leitor, leitorRollout, midia, log, agor
   async function perguntaDe(agente) {
     try {
       const t = await thread(agente);
-      if (!t.arquivo || ehRollout(t.arquivo) || !leitor.perguntaPendente) return null;
+      if (!t.arquivo || ehRollout(t.arquivo) || ehTranscriptAntigravity(t.arquivo) || !leitor.perguntaPendente) return null;
       return leitor.perguntaPendente(t.arquivo, agente.slug);
     } catch (e) {
       log('aviso', `Pergunta de ${agente.nome}: não consegui ler a pergunta no transcript (${e.message}). A tela manda responder pelo terminal.`);

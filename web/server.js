@@ -17,6 +17,7 @@ const { criarAvatar } = require('./lib/avatar');
 const { criarCompartilhados } = require('./lib/compartilhados');
 const { criarLeitor, paraContainer } = require('./lib/thread');
 const { criarLeitorRollout } = require('./lib/rollout');
+const { criarLeitorAntigravity } = require('./lib/antigravity');
 const { criarConversa, RX_CLIENTE_ID } = require('./lib/conversa');
 // Token do BotFather em qualquer posição do texto, inclusive colado em outra palavra (ex.: URL da API, "bot<token>").
 // O envio pela Tela recusa a mensagem inteira.
@@ -195,9 +196,10 @@ function criarServidor(opcoes) {
   const midia = criarMidia({ dataDir: config.dataDir, log, registro, publicDir: config.publicDir });
   const leitor = criarLeitor({ log, tz: config.tz, canalTelegram: config.canalTelegram, midia });
   const leitorRollout = criarLeitorRollout({ log, tz: config.tz, midia });
+  const leitorAntigravity = criarLeitorAntigravity({ log, tz: config.tz, midia });
   const alertas = agente => criarAlertas(path.join(config.dataDir, 'alertas', agente.slug + '.json'), agente.chat_id);
   const comandos = criarComandos({ runner, log, agora: opcoes.agora });
-  const conversa = criarConversa({ comandos, alertas, config, runner, leitor, leitorRollout, midia, log, agora: opcoes.agora, gravaToken: opcoes.gravaToken });
+  const conversa = criarConversa({ comandos, alertas, config, runner, leitor, leitorRollout, leitorAntigravity, midia, log, agora: opcoes.agora, gravaToken: opcoes.gravaToken });
   const compartilhados = criarCompartilhados(conversa);
   const onboarding = criarOnboarding({ config, registro, conversa, midia, log, imagem: opcoes.imagem });
   const login = criarLogin({ runner, conversa, log, agora: opcoes.agora, oiPrazoMs: opcoes.loginOiPrazoMs, oiPassoMs: opcoes.loginOiPassoMs, provedores: opcoes.provedores });

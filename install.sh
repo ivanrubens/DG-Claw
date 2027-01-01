@@ -2188,7 +2188,8 @@ FIM
              porta_painel: null, proxy_segredo_arquivo: null,
              runner_token_arquivo: ($etc + "/runner/admin.token"),
              home_host: $admin, home_container: $admin,
-             codex_home_host: "/root/.codex"}' \
+             codex_home_host: "/root/.codex",
+             antigravity_dir_host: "/root/.gemini/antigravity-cli"}' \
             | agentes_registrar
     fi
     configurar_monitor_admin

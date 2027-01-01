@@ -204,7 +204,7 @@
       "auth": {
         "assinatura": {
           "nome": "na assinatura",
-          "explica": "Entrar com a sua conta Google Antigravity (Google AI Pro, Ultra, Workspace, Enterprise ou Pay As You Go) e usar modelos como Gemini 4 Neon, Carbon, Hydrogen e Orchestrator.",
+          "explica": "Entrar com a sua conta Google Antigravity (Free, Google AI Plus/Pro/Ultra, Workspace, Enterprise ou Pay As You Go) e usar modelos como Gemini Helium, Neon, Carbon, Hydrogen e Orchestrator.",
           "conferir": "agy login --status",
           "logar": "agy login --no-browser",
           "limpar": [
@@ -228,10 +228,19 @@
       "modeloPadrao": "",
       "modelos": [
         {
+          "id": "gemini-helium",
+          "nome": "Gemini Helium",
+          "apelidos": [
+            "helium",
+            "gemini-helium-high"
+          ]
+        },
+        {
           "id": "gemini-4-neon",
           "nome": "Gemini 4 Neon",
           "apelidos": [
-            "neon"
+            "neon",
+            "gemini-4-neon-high"
           ]
         },
         {

@@ -33,6 +33,15 @@ function normaliza(bruto, indice, avisa) {
     if (avisa) avisa(`o agente ${slug} tem codex_home_host ${JSON.stringify(codexHomeHost)}, que não é um caminho absoluto; ignorei o campo`);
     codexHomeHost = null;
   }
+  // antigravity_dir_host: onde o Antigravity CLI do Admin (root) grava os transcripts, fora da casa dele.
+  let antigravityDirHost = textoOuNull(bruto.antigravity_dir_host);
+  if (antigravityDirHost && tipo !== 'admin') {
+    if (avisa) avisa(`o agente ${slug} tem antigravity_dir_host, mas só o Admin pode ter; ignorei o campo`);
+    antigravityDirHost = null;
+  } else if (antigravityDirHost && !antigravityDirHost.startsWith('/')) {
+    if (avisa) avisa(`o agente ${slug} tem antigravity_dir_host ${JSON.stringify(antigravityDirHost)}, que não é um caminho absoluto; ignorei o campo`);
+    antigravityDirHost = null;
+  }
   return {
     agente: {
       slug,
@@ -53,6 +62,7 @@ function normaliza(bruto, indice, avisa) {
       runner_token_arquivo: textoOuNull(bruto.runner_token_arquivo) || textoOuNull(bruto.tokenArquivo),
       home_host: textoOuNull(bruto.home_host),
       codex_home_host: codexHomeHost,
+      antigravity_dir_host: antigravityDirHost,
       home_container: textoOuNull(bruto.home_container) || textoOuNull(bruto.home_host),
       cofre_arquivo: textoOuNull(bruto.cofre_arquivo),
       container: textoOuNull(bruto.container),

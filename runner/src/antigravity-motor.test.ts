@@ -9,6 +9,7 @@ import { montarAmbiente } from "./provedores/ambiente.js";
 import { ANTIGRAVITY_HOOK_HANDLER_SOURCE } from "./provedores/antigravity-hook-source.js";
 import {
   caminhoTranscriptAntigravity,
+  caminhoTranscriptCompletoAntigravity,
   inspecionarSessaoDoAntigravity,
   mensagensDaSessaoAntigravity,
 } from "./provedores/antigravity-sessoes.js";
@@ -166,7 +167,8 @@ test("preparar grava hooks.json, mcp_config.json preservando existentes e --sett
   assert.ok(hooksJson["user-hook"], "preserva hook existente do usuário");
   assert.equal(hooksJson["dgclaw-runner"].enabled, true);
   assert.ok(hooksJson["dgclaw-runner"].SessionStart[0].command.includes("--event SessionStart"));
-  assert.ok(hooksJson["dgclaw-runner"].PreInvocation[0].command.includes("--event UserPromptSubmit"));
+  assert.ok(hooksJson["dgclaw-runner"].UserPromptSubmit[0].command.includes("--event UserPromptSubmit"));
+  assert.equal(hooksJson["dgclaw-runner"].PreInvocation, undefined, "usa UserPromptSubmit nativo em vez de PreInvocation");
   assert.ok(hooksJson["dgclaw-runner"].Stop[0].command.includes("--event Stop"));
   assert.equal(ctx.env.DGCLAW_HOOK_AGENT, ctx.id);
   assert.equal(ctx.env.DGCLAW_HOOK_NONCE, ctx.nonce);
@@ -246,6 +248,35 @@ test("inspecionarSessaoDoAntigravity e mensagensDaSessaoAntigravity lêem e masc
     { role: "user", text: "Oi Neon, segredo [segredo oculto]" },
     { role: "assistant", text: "Olá! Tudo pronto." },
   ]);
+
+  // Preferência por transcript_full.jsonl e extração de tool_calls do dgchat
+  const arqFull = caminhoTranscriptCompletoAntigravity("conv-42", dataDir);
+  fs.writeFileSync(
+    arqFull,
+    [
+      JSON.stringify({ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", content: "Qual o status?" }),
+      JSON.stringify({
+        step_index: 1,
+        source: "MODEL",
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        tool_calls: [{ name: "mcp_dgchat_reply", args: { chat: "c_ana", text: "Tudo verde no servidor." } }],
+      }),
+    ].join("\n") + "\n",
+  );
+  const insp = inspecionarSessaoDoAntigravity("conv-42", dataDir);
+  assert.equal(insp.estado, "achou");
+  if (insp.estado === "achou") assert.equal(insp.arquivo, arqFull);
+  assert.deepEqual(mensagensDaSessaoAntigravity("conv-42", dataDir, 10), [
+    { role: "user", text: "Qual o status?" },
+    { role: "assistant", text: "Tudo verde no servidor." },
+  ]);
+});
+
+test("catálogo do Antigravity inclui Gemini Helium (apelido helium)", () => {
+  const cat = carregar();
+  const ids = (cat.provedores.antigravity.modelos ?? []).map((m) => m.id);
+  assert.ok(ids.includes("gemini-helium"), "gemini-helium presente no catálogo");
 });
 
 test("telas.ts reconhece caixa de composição do Antigravity com marcador '>'", () => {
