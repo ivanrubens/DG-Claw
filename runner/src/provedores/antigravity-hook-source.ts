@@ -15,10 +15,10 @@ function arg(name) {
 }
 
 const event = arg("--event") || "?";
-const agentId = arg("--agent") || "";
-const port = parseInt(arg("--port") || "0", 10);
-const nonce = arg("--nonce") || "";
-const contextFile = arg("--context-file");
+const agentId = arg("--agent") || process.env.DGCLAW_HOOK_AGENT || "";
+const port = parseInt(arg("--port") || process.env.DGCLAW_HOOK_PORT || "0", 10);
+const nonce = arg("--nonce") || process.env.DGCLAW_HOOK_NONCE || "";
+const contextFile = arg("--context-file") || process.env.DGCLAW_HOOK_CONTEXT_FILE || null;
 
 function respostaStdout() {
   if (contextFile && event === "SessionStart") {

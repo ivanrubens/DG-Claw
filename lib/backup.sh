@@ -74,7 +74,7 @@ _backup_conferir_volumes() {
         if [ -n "$extra" ]; then pastas+=("$extra"); fi
     done < <(backup_caminhos_extras)
     python3 -I "$APP_DIR/scripts/empresa-config-backup.py" "$acao" "${R:-/}" "${pastas[@]}" "$DG_LIB" "$DG_ETC" "$DG_ADMIN" "$DG_APP" "$DG_BACKUPS" \
-        "$R/root/.claude/projects/-opt-dgclaw-admin" "$R/root/.codex/sessions" "$@" ||
+        "$R/root/.claude/projects/-opt-dgclaw-admin" "$R/root/.codex/sessions" "$R/root/.gemini/tmp" "$R/root/.gemini/antigravity-cli/brain" "$@" ||
         falha "um volume declarado nao esta montado conforme o fstab, tem outra origem ou nao foi possivel identifica-lo." "confira os volumes de dados e do Web antes de repetir."
 }
 
@@ -148,8 +148,8 @@ atualizar_backup() {
     # app.tar.gz: o programa instalado inteiro (vale para atualizar, restaurar e --voltar).
     personalizacoes_guardar_app "$dest"
 
-    # transcricoes-admin.tar.gz: a conversa do Admin (Claude ou Codex).
-    for f in "$R/root/.claude/projects/-opt-dgclaw-admin" "$R/root/.codex/sessions"; do
+    # transcricoes-admin.tar.gz: a conversa do Admin (Claude, Codex, Gemini ou Antigravity).
+    for f in "$R/root/.claude/projects/-opt-dgclaw-admin" "$R/root/.codex/sessions" "$R/root/.gemini/tmp" "$R/root/.gemini/antigravity-cli/brain"; do
         if [ -d "$f" ]; then transc+=("$(_rel "$f")"); fi
     done
     if [ "${#transc[@]}" -gt 0 ]; then _tar_backup "$dest/transcricoes-admin.tar.gz" "${transc[@]}"; fi

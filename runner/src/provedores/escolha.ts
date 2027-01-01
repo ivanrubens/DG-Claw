@@ -185,12 +185,12 @@ export function resolverEscolha(ent: EntradaDaEscolha): SaidaDaEscolha {
         } catch (err) {
           if (err instanceof ErroCatalogo) motivo = err.message;
         }
-        problemas.push({ motivo: `${n.nome}: ${motivo}`, comoResolver: "escolher Claude ou Codex pelo painel; caindo para o próximo nível" });
+        problemas.push({ motivo: `${n.nome}: ${motivo}`, comoResolver: "escolher Claude, Codex, Gemini CLI ou Antigravity pelo painel; caindo para o próximo nível" });
         continue;
       }
       problemas.push({
         motivo: `${n.nome} pede o provedor '${n.provider}', que o runner não conhece`,
-        comoResolver: "usar claude ou codex (no descritor também vale local-cli ou codex-cli); caindo para o próximo nível",
+        comoResolver: "usar claude, codex, gemini ou antigravity (no descritor também vale local-cli, codex-cli, gemini-cli ou antigravity-cli); caindo para o próximo nível",
       });
       continue;
     }

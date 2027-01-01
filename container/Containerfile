@@ -108,7 +108,9 @@ RUN curl --proto '=https' --tlsv1.2 -fsSL https://deb.nodesource.com/gpgkey/node
 RUN npm install -g "npm@${NPM_VERSAO}" \
     && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSAO}" "@openai/codex@${CODEX_VERSAO}" "@google/gemini-cli@${GEMINI_CLI_VERSAO}" "bun@${BUN_VERSAO}" \
     && npm cache clean --force \
-    && curl -fsSL https://antigravity.google/cli/install.sh | bash \
+    && curl --proto '=https' --tlsv1.2 -fsSL https://antigravity.google/cli/install.sh -o /tmp/agy-install.sh \
+    && bash /tmp/agy-install.sh \
+    && rm -f /tmp/agy-install.sh \
     && if [ -x /root/.local/bin/agy ]; then install -m 755 /root/.local/bin/agy /usr/local/bin/agy; fi
 
 # Configuração ADMINISTRADA do Claude Code (restrições do dono, docs/RESTRICOES-DO-AGENTE.md). O arquivo

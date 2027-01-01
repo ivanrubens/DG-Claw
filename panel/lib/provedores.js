@@ -250,7 +250,7 @@ module.exports = function registrarRotasDeProvedor(router, { CONFIG, cofre, serv
       if (!b.provedor || !b.auth) {
         return res.status(400).json({
           error: 'Faltou escolher o provedor e a forma de pagar.',
-          howToFix: 'Mande provedor (claude ou codex) e auth (assinatura, token ou api).',
+          howToFix: 'Mande provedor (claude, codex, gemini ou antigravity) e auth (assinatura, token ou api).',
         });
       }
       const c = await catalogo();
@@ -296,7 +296,7 @@ module.exports = function registrarRotasDeProvedor(router, { CONFIG, cofre, serv
           });
         }
         const g = cofre.guardar({
-          envName: variavel, valor: chave, provedor: escolha.provedor === 'codex' ? 'openai' : (escolha.auth === 'token' ? 'claude-assinatura' : 'anthropic'),
+          envName: variavel, valor: chave, provedor: escolha.provedor === 'codex' ? 'openai' : (escolha.provedor === 'gemini' || escolha.provedor === 'antigravity') ? 'google' : (escolha.auth === 'token' ? 'claude-assinatura' : 'anthropic'),
           quem: CONFIG.creatorName || 'Dono',
         });
         if (g && g.erro) {

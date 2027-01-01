@@ -1027,7 +1027,7 @@ detectar_provedor() {
         PROVEDOR=codex
     elif [ -f "$R/root/.gemini/oauth_creds.json" ]; then
         PROVEDOR=gemini
-    elif command -v agy >/dev/null 2>&1 && agy login --status >/dev/null 2>&1; then
+    elif [ -z "$R" ] && command -v agy >/dev/null 2>&1 && agy login --status >/dev/null 2>&1; then
         PROVEDOR=antigravity
     elif command -v claude >/dev/null 2>&1; then
         PROVEDOR=claude

@@ -70,16 +70,13 @@ export function instalarHooksDoAntigravity(ctx: CtxMotor): string {
   const atual = fs.existsSync(handler) ? fs.readFileSync(handler, "utf8") : "";
   if (atual !== ANTIGRAVITY_HOOK_HANDLER_SOURCE) fs.writeFileSync(handler, ANTIGRAVITY_HOOK_HANDLER_SOURCE, "utf8");
 
-  const base = `${citarShell(process.execPath)} ${citarShell(handler)} --agent ${citarShell(ctx.id)} --port ${ctx.porta} --nonce ${citarShell(ctx.nonce)}`;
-  const startCmd = ctx.identidade.arquivo
-    ? `${base} --event SessionStart --context-file ${citarShell(ctx.identidade.arquivo)}`
-    : `${base} --event SessionStart`;
+  const base = `${citarShell(process.execPath)} ${citarShell(handler)}`;
 
   const hooksFile = path.join(ctx.cwd, ".agents", "hooks.json");
   const existente = lerJsonObjeto(hooksFile);
   existente[CHAVE_HOOK_DGCLAW] = {
     enabled: true,
-    SessionStart: [{ type: "command", command: startCmd, timeout: 10 }],
+    SessionStart: [{ type: "command", command: `${base} --event SessionStart`, timeout: 10 }],
     PreInvocation: [{ type: "command", command: `${base} --event UserPromptSubmit`, timeout: 10 }],
     PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${base} --event PreToolUse`, timeout: 10 }] }],
     PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${base} --event PostToolUse`, timeout: 10 }] }],
@@ -113,11 +110,9 @@ export function prepararMcpDoAntigravity(ctx: CtxMotor): string | null {
     const variaveis: Record<string, string> = {};
     if (def.env && typeof def.env === "object") {
       for (const [k, v] of Object.entries(def.env as Record<string, unknown>)) {
-        if (typeof v === "string") variaveis[k] = v;
+        // DGCHAT_* vem do ambiente do spawn (ctx.env) para principal e cards não colidirem no mesmo mcp_config.json.
+        if (typeof v === "string" && !k.startsWith("DGCHAT_")) variaveis[k] = v;
       }
-    }
-    for (const [k, v] of Object.entries(ctx.env)) {
-      if (k.startsWith("DGCHAT_")) variaveis[k] = v;
     }
     const entrada: Record<string, unknown> = { command: def.command.trim(), args };
     if (Object.keys(variaveis).length > 0) entrada.env = variaveis;
@@ -195,6 +190,13 @@ export const motorAntigravity: Motor = {
 
   async preparar(ctx) {
     ctx.extrasDoMotor = [];
+    // Identidade do spawn e segredo vão via env do processo, nunca gravados no .agents/hooks.json compartilhado.
+    ctx.env.DGCLAW_HOOK_AGENT = ctx.id;
+    ctx.env.DGCLAW_HOOK_PORT = String(ctx.porta);
+    ctx.env.DGCLAW_HOOK_NONCE = ctx.nonce;
+    if (ctx.identidade.arquivo) ctx.env.DGCLAW_HOOK_CONTEXT_FILE = ctx.identidade.arquivo;
+    else delete ctx.env.DGCLAW_HOOK_CONTEXT_FILE;
+
     instalarHooksDoAntigravity(ctx);
     prepararMcpDoAntigravity(ctx);
 

@@ -2,6 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import type { Sessao } from "../sessao.js";
 import { log } from "../logger.js";
+import { antigravityDataDirDe } from "../provedores/antigravity.js";
 import { configDirDoClaude } from "../provedores/claude.js";
 import { codexHomeDe } from "../provedores/codex.js";
 import { arquivoCredencialGemini, geminiHomeDe } from "../provedores/gemini.js";
@@ -27,6 +28,9 @@ export function arquivoDaCredencial(s: Sessao): string {
   if (s.motor.provedor === "gemini") {
     const home = ctx.env.GEMINI_CLI_HOME ?? geminiHomeDe({ auth: ctx.escolha.auth, env: ctx.env, cwd: ctx.cwd, id: ctx.id });
     return arquivoCredencialGemini(home);
+  }
+  if (s.motor.provedor === "antigravity") {
+    return antigravityDataDirDe(ctx.env);
   }
   return path.join(configDirDoClaude(ctx), ".credentials.json");
 }

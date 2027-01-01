@@ -160,17 +160,22 @@ test("preparar grava hooks.json, mcp_config.json preservando existentes e --sett
 
   await motorAntigravity.preparar(ctx);
 
-  const hooksJson = JSON.parse(fs.readFileSync(path.join(cwd, ".agents", "hooks.json"), "utf8")) as Record<string, any>;
+  const hooksRaw = fs.readFileSync(path.join(cwd, ".agents", "hooks.json"), "utf8");
+  assert.equal(hooksRaw.includes(ctx.nonce), false, "nonce não vaza para .agents/hooks.json");
+  const hooksJson = JSON.parse(hooksRaw) as Record<string, any>;
   assert.ok(hooksJson["user-hook"], "preserva hook existente do usuário");
   assert.equal(hooksJson["dgclaw-runner"].enabled, true);
-  assert.ok(hooksJson["dgclaw-runner"].SessionStart[0].command.includes("--context-file"));
+  assert.ok(hooksJson["dgclaw-runner"].SessionStart[0].command.includes("--event SessionStart"));
   assert.ok(hooksJson["dgclaw-runner"].PreInvocation[0].command.includes("--event UserPromptSubmit"));
   assert.ok(hooksJson["dgclaw-runner"].Stop[0].command.includes("--event Stop"));
+  assert.equal(ctx.env.DGCLAW_HOOK_AGENT, ctx.id);
+  assert.equal(ctx.env.DGCLAW_HOOK_NONCE, ctx.nonce);
+  assert.equal(ctx.env.DGCLAW_HOOK_CONTEXT_FILE, idPath);
 
   const mcpJson = JSON.parse(fs.readFileSync(path.join(cwd, ".agents", "mcp_config.json"), "utf8")) as Record<string, any>;
   assert.ok(mcpJson.mcpServers.existente, "preserva servidor MCP existente");
   assert.equal(mcpJson.mcpServers.dgchat.command, "node");
-  assert.equal(mcpJson.mcpServers.dgchat.env.DGCHAT_AGENT, "ana-card");
+  assert.equal(mcpJson.mcpServers.dgchat.env.DGCHAT_AGENT, undefined, "DGCHAT_* vem do env do spawn, não fixado no arquivo");
   assert.equal(mcpJson.mcpServers.dgchat.env.EXTRA, "ok");
   assert.equal(mcpJson.mcpServers.remoto.serverUrl, "http://127.0.0.1:9000/mcp");
 

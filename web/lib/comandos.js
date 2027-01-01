@@ -352,6 +352,8 @@ function sugerir(digitado, itens) {
 function provedorNormalizado(p) {
   const t = String(p || '');
   if (/codex|openai/i.test(t)) return 'codex';
+  if (/antigravity|\bagy\b/i.test(t)) return 'antigravity';
+  if (/gemini/i.test(t)) return 'gemini';
   if (/claude|anthropic/i.test(t)) return 'claude';
   return null;
 }
@@ -394,7 +396,7 @@ function criarComandos({ runner, log, agora, raizRepo }) {
   async function catalogo(agente) {
     const { provedor, aviso } = await descobreProvedor(agente);
     const avisos = aviso ? [aviso] : [];
-    const nativos = provedor === 'codex' ? nativosCodex() : nativosClaude();
+    const nativos = provedor === 'claude' ? nativosClaude() : provedor === 'codex' ? nativosCodex() : [];
     const comandos = [...nativos, Object.assign({}, TELA_LOGIN)];
     const usados = new Set(comandos.map((c) => c.nome.toLowerCase()));
     const disco = doDisco(agente);
@@ -433,8 +435,9 @@ function criarComandos({ runner, log, agora, raizRepo }) {
     const item = cat.comandos.find((c) => c.nome === `/${digitado}`) || cat.comandos.find((c) => c.nome.toLowerCase() === `/${digitado}`.toLowerCase());
     if (!item) {
       const sugestoes = sugerir(digitado, cat.comandos);
+      const nomeMotor = cat.provedor === 'codex' ? 'Codex' : cat.provedor === 'gemini' ? 'Gemini CLI' : cat.provedor === 'antigravity' ? 'Antigravity' : 'Claude Code';
       return erro(404, 'COMANDO_INEXISTENTE',
-        `O comando /${digitado} não existe para ${agente.nome} (motor ${cat.provedor === 'codex' ? 'Codex' : 'Claude Code'}).` +
+        `O comando /${digitado} não existe para ${agente.nome} (motor ${nomeMotor}).` +
         (sugestoes.length ? ` Parecidos: ${sugestoes.join(', ')}.` : ' Digite / no campo para ver a lista do que dá para usar.') +
         ` Se era um texto para o agente e não um comando, comece com duas barras (//${digitado}). Nada foi enviado.`,
         { sugestoes, provedor: cat.provedor });
@@ -455,8 +458,8 @@ function criarComandos({ runner, log, agora, raizRepo }) {
         { comando: item.nome, exemplo: item.exemplo });
     }
     const comando = { nome: item.nome, tipo: item.tipo, espera_resposta: item.espera_resposta };
-    if (item.tipo === 'skill' && cat.provedor === 'codex') {
-      // O Codex do runner não lê ~/.claude/skills: a skill vai como fala normal, com o pedido explícito.
+    if (item.tipo === 'skill' && cat.provedor !== 'claude') {
+      // Codex, Gemini CLI e Antigravity no runner não leem ~/.claude/skills: a skill vai como fala normal, com o pedido explícito.
       const texto2 = `Rode a skill "${item.nome.slice(1)}" (arquivo .claude/skills/${item.pasta}/SKILL.md): leia o SKILL.md e siga o roteiro com estes argumentos: ${args || '(nenhum)'}`;
       return { tipo: 'comando', entregue_como: 'envelope', textoParaRunner: texto2, comando };
     }
