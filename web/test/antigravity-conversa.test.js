@@ -133,7 +133,12 @@ test('criarLeitorAntigravity: lê USER_INPUT, dgchat__reply sem duplicar, fallba
     },
   ]);
 
-  const leitor = criarLeitorAntigravity({ log: () => {}, tz: 'America/Sao_Paulo' });
+  const registrados = [];
+  const leitor = criarLeitorAntigravity({
+    log: () => {},
+    tz: 'America/Sao_Paulo',
+    midia: { registrar: (slug, arq) => { registrados.push({ slug, arq }); return 'm1'; } },
+  });
   const r1 = leitor.ler(arq, agente);
   assert.deepEqual(
     r1.eventos.map((e) => [e.origin, e.quem, e.text]),
@@ -202,4 +207,79 @@ test('conversa.thread() integra com Antigravity para Admin e fallback maisRecent
   assert.equal(t.avisos.length, 0);
   assert.deepEqual(t.msgs.map((m) => [m.origin, m.quem, m.text]), [['dono', 'Ivan', 'Criar agente'], ['agente', 'agente', 'Bora criar!']]);
   assert.ok(maisRecenteAntigravity(admin));
+});
+
+test('criarLeitorAntigravity: desembrulha <USER_REQUEST> e lê call_mcp_tool (dgchat reply/send_file e whatsapp_reply)', () => {
+  const base = temp('call-mcp');
+  const dataDir = path.join(base, '.gemini', 'antigravity-cli');
+  const sid = '44444444-5555-6666-7777-888888888888';
+  const upload = path.join(base, 'uploads', 'relatorio.html');
+  fs.mkdirSync(path.dirname(upload), { recursive: true });
+  fs.writeFileSync(upload, '<h1>Relatório</h1>');
+
+  const agente = { slug: 'ana', nome: 'Ana', tipo: 'agente', chat_id: 'c_ana', home_host: base, home_container: '/home/agente' };
+  const arq = gravarSessao(dataDir, sid, [
+    {
+      step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE',
+      created_at: '2027-01-01T13:00:00Z',
+      content: '<USER_REQUEST>\n<dgchat from="Ivan" chat="c_ana" msg="m10" ts="2027-01-01T13:00:00Z">Gera o relatório</dgchat>\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nfoo\n</ADDITIONAL_METADATA>',
+    },
+    {
+      step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE',
+      created_at: '2027-01-01T13:00:03Z',
+      tool_calls: [
+        {
+          name: 'call_mcp_tool',
+          args: { ServerName: 'dgchat', ToolName: 'reply', Arguments: { chat: 'c_ana', text: 'Aqui está a resposta via call_mcp_tool!' } },
+        },
+        {
+          name: 'call_mcp_tool',
+          args: { ServerName: 'dgchat', ToolName: 'send_file', Arguments: { chat: 'c_ana', path: '/home/agente/uploads/relatorio.html', caption: 'Segue arquivo' } },
+        },
+      ],
+    },
+    {
+      step_index: 2, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE',
+      created_at: '2027-01-01T13:01:00Z',
+      content: '<USER_REQUEST>\n<plataforma recado="ronda">Checar fila</plataforma>\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nbar\n</ADDITIONAL_METADATA>',
+    },
+    {
+      step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE',
+      created_at: '2027-01-01T13:01:02Z',
+      content: 'Texto interno da ronda que não deve vazar.',
+    },
+    {
+      step_index: 4, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE',
+      created_at: '2027-01-01T13:02:00Z',
+      content: '<USER_REQUEST>\n<canal-externo origem="whatsapp" de="+5511999990000" msg="wa1" ts="2027-01-01T13:02:00Z">Oi no zap</canal-externo>\n</USER_REQUEST>',
+    },
+    {
+      step_index: 5, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE',
+      created_at: '2027-01-01T13:02:02Z',
+      tool_calls: [
+        {
+          name: 'call_mcp_tool',
+          args: { ServerName: 'dgchat', ToolName: 'whatsapp_reply', Arguments: { to: '+5511999990000', texto: 'Oi de volta no zap!' } },
+        },
+      ],
+    },
+  ]);
+
+  const registrados = [];
+  const leitor = criarLeitorAntigravity({
+    log: () => {},
+    tz: 'America/Sao_Paulo',
+    midia: { registrar: (slug, arq) => { registrados.push({ slug, arq }); return 'm1'; } },
+  });
+  const r = leitor.ler(arq, agente);
+  assert.deepEqual(
+    r.eventos.map((e) => [e.origin, e.via || 'plataforma', e.text]),
+    [
+      ['dono', 'plataforma', 'Gera o relatório'],
+      ['agente', 'plataforma', 'Aqui está a resposta via call_mcp_tool!'],
+      ['agente', 'plataforma', 'Segue arquivo'],
+      ['dono', 'whatsapp', 'Oi no zap'],
+      ['agente', 'whatsapp', 'Oi de volta no zap!'],
+    ],
+  );
 });

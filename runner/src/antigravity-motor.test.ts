@@ -12,10 +12,12 @@ import {
   caminhoTranscriptCompletoAntigravity,
   inspecionarSessaoDoAntigravity,
   mensagensDaSessaoAntigravity,
+  respostaNoFimDoTranscriptAntigravity,
 } from "./provedores/antigravity-sessoes.js";
 import {
   antigravityDataDirDe,
   argsDePermissaoDoAntigravity,
+  garantirOnboardingDoAntigravity,
   motorAntigravity,
 } from "./provedores/antigravity.js";
 import { carregar } from "./provedores/catalogo.js";
@@ -87,12 +89,13 @@ test("argsDePermissaoDoAntigravity traduz permissionMode para flags do agy", () 
   assert.deepEqual(argsDePermissaoDoAntigravity(undefined), []);
 });
 
-test("argsNova e argsRetomar montam --model e --conversation", () => {
+test("argsNova e argsRetomar montam --no-server, --model e --conversation", () => {
   const ctx = criarCtx(temp("args"));
-  assert.deepEqual(motorAntigravity.argsNova(ctx), ["--dangerously-skip-permissions", "--model", "gemini-4-neon"]);
+  assert.deepEqual(motorAntigravity.argsNova(ctx), ["--no-server", "--dangerously-skip-permissions", "--model", "gemini-4-neon"]);
   assert.deepEqual(motorAntigravity.argsRetomar(ctx, "conv-77"), [
     "--conversation",
     "conv-77",
+    "--no-server",
     "--dangerously-skip-permissions",
     "--model",
     "gemini-4-neon",
@@ -167,8 +170,9 @@ test("preparar grava hooks.json, mcp_config.json preservando existentes e --sett
   assert.ok(hooksJson["user-hook"], "preserva hook existente do usuário");
   assert.equal(hooksJson["dgclaw-runner"].enabled, true);
   assert.ok(hooksJson["dgclaw-runner"].SessionStart[0].command.includes("--event SessionStart"));
-  assert.ok(hooksJson["dgclaw-runner"].UserPromptSubmit[0].command.includes("--event UserPromptSubmit"));
-  assert.equal(hooksJson["dgclaw-runner"].PreInvocation, undefined, "usa UserPromptSubmit nativo em vez de PreInvocation");
+  assert.ok(hooksJson["dgclaw-runner"].PreInvocation[0].command.includes("--event PreInvocation"));
+  assert.equal(hooksJson["dgclaw-runner"].UserPromptSubmit, undefined, "usa PreInvocation nativo em vez de UserPromptSubmit");
+  assert.equal(hooksJson["dgclaw-runner"].PreInvocation[0].matcher, undefined);
   assert.ok(hooksJson["dgclaw-runner"].Stop[0].command.includes("--event Stop"));
   assert.equal(ctx.env.DGCLAW_HOOK_AGENT, ctx.id);
   assert.equal(ctx.env.DGCLAW_HOOK_NONCE, ctx.nonce);
@@ -190,9 +194,27 @@ test("preparar grava hooks.json, mcp_config.json preservando existentes e --sett
   assert.equal(settings.modelProvider, "gemini");
   const userSettings = JSON.parse(fs.readFileSync(path.join(base, "home", ".gemini", "antigravity-cli", "settings.json"), "utf8")) as Record<string, any>;
   assert.equal(userSettings.colorScheme, "terminal");
+  const onboarding = JSON.parse(fs.readFileSync(path.join(base, "home", ".gemini", "antigravity-cli", "cache", "onboarding.json"), "utf8")) as Record<string, any>;
+  assert.equal(onboarding.onboardingComplete, true);
+  assert.equal(onboarding.consumerOnboardingComplete, true);
 
   for (const limpar of ctx.limpezas) limpar();
   assert.equal(fs.existsSync(settingsPath), false);
+});
+
+test("garantirOnboardingDoAntigravity preserva campos alheios existentes em cache/onboarding.json", () => {
+  const base = temp("onb");
+  const ctx = criarCtx(base);
+  const cacheDir = path.join(base, "home", ".gemini", "antigravity-cli", "cache");
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const onboardingFile = path.join(cacheDir, "onboarding.json");
+  fs.writeFileSync(onboardingFile, JSON.stringify({ onboardingComplete: false, campoDoUsuario: "ok" }));
+
+  garantirOnboardingDoAntigravity(ctx);
+  const salvo = JSON.parse(fs.readFileSync(onboardingFile, "utf8")) as Record<string, any>;
+  assert.equal(salvo.onboardingComplete, true);
+  assert.equal(salvo.consumerOnboardingComplete, true);
+  assert.equal(salvo.campoDoUsuario, "ok");
 });
 
 test("motivoSemLogin e conferirProvedor verificam agy login --status e modo api", async () => {
@@ -252,18 +274,31 @@ test("inspecionarSessaoDoAntigravity e mensagensDaSessaoAntigravity lêem e masc
     { role: "assistant", text: "Olá! Tudo pronto." },
   ]);
 
-  // Preferência por transcript_full.jsonl e extração de tool_calls do dgchat
+  // Preferência por transcript_full.jsonl e extração de tool_calls do dgchat (direto e call_mcp_tool) + <USER_REQUEST>
   const arqFull = caminhoTranscriptCompletoAntigravity("conv-42", dataDir);
   fs.writeFileSync(
     arqFull,
     [
-      JSON.stringify({ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", content: "Qual o status?" }),
+      JSON.stringify({
+        step_index: 0,
+        source: "USER_EXPLICIT",
+        type: "USER_INPUT",
+        status: "DONE",
+        created_at: "2027-01-01T12:00:00Z",
+        content: "<USER_REQUEST>\nQual o status?\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n{\"ts\":1}\n</ADDITIONAL_METADATA>",
+      }),
       JSON.stringify({
         step_index: 1,
         source: "MODEL",
         type: "PLANNER_RESPONSE",
         status: "DONE",
-        tool_calls: [{ name: "mcp_dgchat_reply", args: { chat: "c_ana", text: "Tudo verde no servidor." } }],
+        created_at: "2027-01-01T12:00:05Z",
+        tool_calls: [
+          {
+            name: "call_mcp_tool",
+            args: { ServerName: "dgchat", ToolName: "reply", Arguments: { chat: "c_ana", text: "Tudo verde no servidor." } },
+          },
+        ],
       }),
     ].join("\n") + "\n",
   );
@@ -274,6 +309,36 @@ test("inspecionarSessaoDoAntigravity e mensagensDaSessaoAntigravity lêem e masc
     { role: "user", text: "Qual o status?" },
     { role: "assistant", text: "Tudo verde no servidor." },
   ]);
+
+  const t0 = Date.parse("2027-01-01T11:59:59Z");
+  const respTool = respostaNoFimDoTranscriptAntigravity("conv-42", dataDir, t0);
+  assert.equal(respTool.estado, "respondeu");
+
+  const tDepois = Date.parse("2027-01-01T12:01:00Z");
+  assert.equal(respostaNoFimDoTranscriptAntigravity("conv-42", dataDir, tDepois).estado, "inconclusivo");
+
+  const arqTexto = caminhoTranscriptCompletoAntigravity("conv-43", dataDir);
+  fs.mkdirSync(path.dirname(arqTexto), { recursive: true });
+  fs.writeFileSync(
+    arqTexto,
+    [
+      JSON.stringify({ step_index: 0, type: "USER_INPUT", status: "DONE", created_at: "2027-01-01T12:00:00Z", content: "Oi" }),
+      JSON.stringify({ step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", created_at: "2027-01-01T12:00:02Z", content: "Pronto!" }),
+    ].join("\n") + "\n",
+  );
+  assert.equal(respostaNoFimDoTranscriptAntigravity("conv-43", dataDir, t0).estado, "respondeu");
+
+  const arqErro = caminhoTranscriptCompletoAntigravity("conv-44", dataDir);
+  fs.mkdirSync(path.dirname(arqErro), { recursive: true });
+  fs.writeFileSync(
+    arqErro,
+    [
+      JSON.stringify({ step_index: 0, type: "USER_INPUT", status: "DONE", created_at: "2027-01-01T12:00:00Z", content: "Oi" }),
+      JSON.stringify({ step_index: 1, type: "PLANNER_RESPONSE", status: "ERROR", created_at: "2027-01-01T12:00:02Z", content: "rate limit 429" }),
+    ].join("\n") + "\n",
+  );
+  const respErro = respostaNoFimDoTranscriptAntigravity("conv-44", dataDir, t0);
+  assert.equal(respErro.estado, "erro");
 });
 
 test("catálogo do Antigravity inclui Gemini Helium (apelido helium)", () => {
@@ -282,7 +347,7 @@ test("catálogo do Antigravity inclui Gemini Helium (apelido helium)", () => {
   assert.ok(ids.includes("gemini-helium"), "gemini-helium presente no catálogo");
 });
 
-test("telas.ts reconhece caixa de composição do Antigravity com marcador '>'", () => {
+test("telas.ts reconhece caixa de composição do Antigravity com marcador '>' e bandeja de tarefas", () => {
   const bordaCima = "╭" + "─".repeat(60) + "╮";
   const bordaBaixo = "╰" + "─".repeat(60) + "╯";
   const vazia = [bordaCima, "│ >                                                          │", bordaBaixo, "  Gemini 4 Neon (High)"].join("\n");
@@ -290,6 +355,41 @@ test("telas.ts reconhece caixa de composição do Antigravity com marcador '>'",
   assert.equal(caixaVaziaNaTela(vazia, { provedor: "antigravity" }), true);
   const preenchida = [bordaCima, "│ > oi antigravity                                           │", bordaBaixo, "  Gemini 4 Neon (High)"].join("\n");
   assert.equal(estadoDaCaixa(preenchida, "oi antigravity", { provedor: "antigravity" }), "mesmo-texto");
+
+  // Tela real do agy 1.6.7 com bandeja de tarefas/timer em segundo plano
+  const borda = "─".repeat(80);
+  const comBandeja = [
+    borda,
+    ">",
+    borda,
+    "  ● [19:23:57] 1m timer running",
+    borda,
+    "? for shortcutsGemini Neon · high · 1 task(s) · /tasks",
+  ].join("\n");
+  assert.equal(caixaIdentificada(comBandeja, { provedor: "antigravity", linhaDoCursor: 1 }), true);
+  assert.equal(caixaVaziaNaTela(comBandeja, { provedor: "antigravity", linhaDoCursor: 1 }), true);
+
+  // Fail-safe: texto livre entre duas bordas continua bloqueando
+  const textoLivreEntreBordas = [
+    borda,
+    ">",
+    borda,
+    "texto livre do usuario",
+    borda,
+    "? for shortcutsGemini Neon · high",
+  ].join("\n");
+  assert.equal(caixaIdentificada(textoLivreEntreBordas, { provedor: "antigravity", linhaDoCursor: 1 }), false);
+
+  // Ocupado ("esc to cancel" no rodapé) continua bloqueando
+  const ocupado = [
+    borda,
+    ">",
+    borda,
+    "  ● [19:23:57] 1m timer running",
+    borda,
+    "esc to cancelGemini Neon · high · 1 task(s) · /tasks",
+  ].join("\n");
+  assert.equal(caixaIdentificada(ocupado, { provedor: "antigravity", linhaDoCursor: 1 }), false);
 });
 
 test("runner-antigravity-hook.mjs envia camelCase, subagentId e injectSteps no SessionStart", async () => {
@@ -344,6 +444,33 @@ test("runner-antigravity-hook.mjs envia camelCase, subagentId e injectSteps no S
     assert.equal(recebidos[1].subagentId, "sub-9");
     assert.equal(recebidos[1].toolName, "run_command");
     assert.equal(recebidos[1].toolUseId, "tc-1");
+
+    // PreInvocation invocationNum=0 vira UserPromptSubmit; invocationNum=1 é ignorado sem POST
+    const r3 = await rodarHook(
+      ["--agent", "ana", "--port", String(porta), "--nonce", "n1", "--event", "PreInvocation"],
+      { conversationId: "conv-1", invocationNum: 0 },
+    );
+    assert.equal(r3.status, 0);
+    assert.equal(recebidos.length, 3);
+    assert.equal(recebidos[2].event, "UserPromptSubmit");
+
+    const r4 = await rodarHook(
+      ["--agent", "ana", "--port", String(porta), "--nonce", "n1", "--event", "PreInvocation"],
+      { conversationId: "conv-1", invocationNum: 1 },
+    );
+    assert.equal(r4.status, 0);
+    assert.deepEqual(JSON.parse(r4.stdout), {});
+    assert.equal(recebidos.length, 3, "invocationNum > 0 não dispara POST");
+
+    // Stop com erro vira StopFailure
+    const r5 = await rodarHook(
+      ["--agent", "ana", "--port", String(porta), "--nonce", "n1", "--event", "Stop"],
+      { conversationId: "conv-1", terminationReason: "ERROR", error: "rate_limit" },
+    );
+    assert.equal(r5.status, 0);
+    assert.equal(recebidos.length, 4);
+    assert.equal(recebidos[3].event, "StopFailure");
+    assert.equal(recebidos[3].error, "rate_limit");
   } finally {
     await new Promise<void>((r) => srv.close(() => r()));
   }

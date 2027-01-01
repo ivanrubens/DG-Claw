@@ -2,6 +2,8 @@
 import fs from "node:fs";
 import type { Sessao } from "../sessao.js";
 import { log } from "../logger.js";
+import { antigravityDataDirDe } from "../provedores/antigravity.js";
+import { inspecionarSessaoDoAntigravity, respostaNoFimDoTranscriptAntigravity } from "../provedores/antigravity-sessoes.js";
 import { configDirDoClaude } from "../provedores/claude.js";
 import { abrirArquivoComum, inspecionarArquivoDaSessao, respostaNoFimDoTranscript } from "../transcript.js";
 
@@ -45,6 +47,10 @@ function registrarErroLido(s: Sessao, r: Extract<ReturnType<typeof respostaNoFim
 }
 
 function lerDesfecho(s: Sessao, id: string, desde: number, ate?: number) {
+  if (s.motor.provedor === "antigravity") {
+    const dataDir = s.ctxVivo ? antigravityDataDirDe(s.ctxVivo.env) : s.antigravityDataDirAtual();
+    return respostaNoFimDoTranscriptAntigravity(id, dataDir, desde, ate);
+  }
   return respostaNoFimDoTranscript(id, desde, s.ctxVivo ? configDirDoClaude(s.ctxVivo) : s.estado.config.envExtra?.CLAUDE_CONFIG_DIR, ate);
 }
 
@@ -106,6 +112,13 @@ export function medirConversa(s: Sessao): void {
   if (s.motor.provedor === "claude") {
     if (id && s.arquivoDaConversa?.id !== id) {
       const r = inspecionarArquivoDaSessao(id, s.ctxVivo ? configDirDoClaude(s.ctxVivo) : s.estado.config.envExtra?.CLAUDE_CONFIG_DIR);
+      if (r.estado === "achou") s.arquivoDaConversa = { id, caminho: r.arquivo };
+    }
+    arquivo = id && s.arquivoDaConversa?.id === id ? s.arquivoDaConversa.caminho : null;
+  } else if (s.motor.provedor === "antigravity") {
+    if (id && s.arquivoDaConversa?.id !== id) {
+      const dataDir = s.ctxVivo ? antigravityDataDirDe(s.ctxVivo.env) : s.antigravityDataDirAtual();
+      const r = inspecionarSessaoDoAntigravity(id, dataDir);
       if (r.estado === "achou") s.arquivoDaConversa = { id, caminho: r.arquivo };
     }
     arquivo = id && s.arquivoDaConversa?.id === id ? s.arquivoDaConversa.caminho : null;

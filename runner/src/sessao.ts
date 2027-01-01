@@ -540,8 +540,10 @@ export class Sessao extends EventEmitter {
         continue;
       }
       const texto = linha.translateToString(true);
+      const ehGoogle = this.motor.provedor === "antigravity" || this.motor.provedor === "gemini";
+      const reMarcador = ehGoogle ? /^[\s│┃|]*[❯›>]/ : /^[\s│┃|]*[❯›]/;
       // No Claude o ❯ recuado é de um menu, e não da caixa: o que está esmaecido ali é texto que a leitura precisa ver.
-      if (!/^[\s│┃|]*[❯›]/.test(texto) || (this.motor.provedor === "claude" && /^\s/.test(texto))) {
+      if (!reMarcador.test(texto) || (this.motor.provedor === "claude" && /^\s/.test(texto))) {
         linhas.push(texto);
         continue;
       }
@@ -566,7 +568,7 @@ export class Sessao extends EventEmitter {
           continue;
         }
         saida += ch;
-        if (!marcou && (ch === "❯" || ch === "›")) marcou = true;
+        if (!marcou && (ch === "❯" || ch === "›" || (ehGoogle && ch === ">"))) marcou = true;
       }
       linhas.push(saida.replace(/\s+$/, ""));
     }

@@ -77,7 +77,7 @@ export function instalarHooksDoAntigravity(ctx: CtxMotor): string {
   existente[CHAVE_HOOK_DGCLAW] = {
     enabled: true,
     SessionStart: [{ type: "command", command: `${base} --event SessionStart`, timeout: 10 }],
-    UserPromptSubmit: [{ type: "command", command: `${base} --event UserPromptSubmit`, timeout: 10 }],
+    PreInvocation: [{ type: "command", command: `${base} --event PreInvocation`, timeout: 10 }],
     PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${base} --event PreToolUse`, timeout: 10 }] }],
     PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${base} --event PostToolUse`, timeout: 10 }] }],
     Stop: [{ type: "command", command: `${base} --event Stop`, timeout: 10 }],
@@ -127,9 +127,26 @@ export function garantirOnboardingDoAntigravity(ctx: CtxMotor): void {
   const dir = antigravityDataDirDe(ctx.env);
   const arquivo = path.join(dir, "settings.json");
   const atual = lerJsonObjeto(arquivo);
-  if (typeof atual.colorScheme === "string" && atual.colorScheme.trim()) return;
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  gravarJsonAtomico(arquivo, { ...atual, colorScheme: "terminal" });
+  if (typeof atual.colorScheme !== "string" || !atual.colorScheme.trim()) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    gravarJsonAtomico(arquivo, { ...atual, colorScheme: "terminal" });
+  }
+
+  // O agy 1.6.7 controla o wizard de primeiro uso (tema + termos) por cache/onboarding.json.
+  const cacheDir = path.join(dir, "cache");
+  const onboardingFile = path.join(cacheDir, "onboarding.json");
+  const onboardingAtual = lerJsonObjeto(onboardingFile);
+  if (onboardingAtual.onboardingComplete === true && onboardingAtual.consumerOnboardingComplete === true) return;
+  fs.mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+  gravarJsonAtomico(onboardingFile, {
+    ...onboardingAtual,
+    consumerOnboardingComplete: true,
+    enterpriseOnboardingComplete:
+      typeof onboardingAtual.enterpriseOnboardingComplete === "boolean"
+        ? onboardingAtual.enterpriseOnboardingComplete
+        : false,
+    onboardingComplete: true,
+  });
 }
 
 export function prepararSettingsDoAntigravity(ctx: CtxMotor): { arquivo: string; limpar: () => void } {
@@ -176,6 +193,7 @@ function avisarIgnorados(ctx: CtxMotor): void {
 
 function argsComuns(ctx: CtxMotor): string[] {
   return [
+    "--no-server",
     ...argsDePermissaoDoAntigravity(ctx.config.permissionMode),
     ...(ctx.escolha.modelo ? ["--model", ctx.escolha.modelo] : []),
     ...ctx.extrasDoMotor,

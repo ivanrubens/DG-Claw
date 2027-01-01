@@ -488,7 +488,7 @@ type BlocoDeFerramenta = { type?: string; id?: unknown; name?: unknown; tool_use
 /** As ferramentas com que o agente responde: painel, WhatsApp e Telegram (o servidor deste muda de nome com o plugin). */
 const TOOL_DE_RESPOSTA = /^mcp__dgchat__(?:whatsapp_)?(?:reply|send_file)$|^mcp__\w*telegram__reply$/;
 
-type DesfechoDoTurno =
+export type DesfechoDoTurno =
   | { estado: "respondeu"; motivo: string; quando: number }
   // `categoria` só vem no erro ou recusa confirmados.
   | { estado: "erro"; motivo: string; quando: number; categoria: ReturnType<typeof categoriaParaOCard> | null }

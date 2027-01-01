@@ -88,10 +88,22 @@ const rootId = typeof ev.rootConversationId === "string" && ev.rootConversationI
 const ehSubagente = Boolean(convId && rootId && convId !== rootId);
 const toolCall = ev.toolCall && typeof ev.toolCall === "object" ? ev.toolCall : null;
 
+// PreInvocation dispara antes de CADA chamada ao modelo dentro do turno: só invocationNum === 0 é o recibo do turno.
+if (event === "PreInvocation" && typeof ev.invocationNum === "number" && ev.invocationNum > 0) {
+  sair();
+}
+
+const eventoMapeado =
+  event === "PreInvocation"
+    ? "UserPromptSubmit"
+    : event === "Stop" && ev.terminationReason === "ERROR" && typeof ev.error === "string" && ev.error.trim()
+      ? "StopFailure"
+      : event;
+
 const payload = JSON.stringify({
   agentId,
   nonce,
-  event,
+  event: eventoMapeado,
   cwd: typeof ev.cwd === "string" && ev.cwd ? ev.cwd : null,
   sessionId: ehSubagente ? rootId : convId,
   subagentId: ehSubagente ? convId.slice(0, 100) : null,

@@ -176,6 +176,8 @@ const MAX_LINHAS_DEPOIS_DA_BORDA = 6;
 /** O painel de subagentes em segundo plano do Claude, abaixo da caixa: "● main", "◯ <tipo>  <descrição>" e "↓ 3 more". A
  *  descrição é texto livre, então essas linhas não contam como marca de diálogo. */
 const RE_LINHA_DO_PAINEL = /^\s+[●◯]\s|^\s*[↑↓]\s*\d+\s+more\s*$/;
+/** A bandeja de tarefas/timers em segundo plano do Antigravity CLI, entre a borda de baixo da caixa e a borda do rodapé. */
+const RE_LINHA_TAREFA_AGY = /^\s+[●◯⚙◉✓✗⚠⏳]\s|^\s*[↑↓]\s*\d+\s+more\s*$/;
 
 /** O que a tela sozinha não diz: de qual motor ela é e onde o cursor está (linha relativa ao topo da janela visível, a mesma
  *  numeração das linhas de `telaAtual()`). Sem contexto a leitura é a de sempre. */
@@ -266,6 +268,7 @@ function lerCaixa(tela: string, contexto?: ContextoDaTela): { conteudo: string; 
   while (acima >= 0 && linhas[acima].trim() === "") acima--;
   const bordaAcima = acima >= 0 && ehLimiteDaCaixa(linhas[acima]);
   const ehClaude = contexto?.provedor === "claude";
+  const ehAntigravity = contexto?.provedor === "antigravity";
   // O Claude sempre desenha as duas bordas: o caminho sem moldura (feito para o Codex) num Claude é um marcador antigo no histórico.
   if (ehClaude && !bordaAcima) return "duvidosa";
   // Outro marcador no começo de linha dentro da mesma caixa (sem limite entre eles). Com moldura só a borda encerra a busca:
@@ -278,24 +281,41 @@ function lerCaixa(tela: string, contexto?: ContextoDaTela): { conteudo: string; 
     if (marcador.test(linhas[i])) return "ambigua";
   }
   let fim = -1; // índice da primeira linha que NÃO é conteúdo (a borda de baixo, ou o começo do rodapé)
+  let indiceBandejaFim = -1; // no Antigravity, borda que fecha a bandeja de tarefas logo abaixo da caixa
   let indiceDaLinhaDeStatus = -1; // linha de status do Codex reconhecida (fora da busca por marcas de diálogo)
   if (bordaAcima) {
-    let bordas = 0;
+    const indicesBordas: number[] = [];
     for (let i = l + 1; i < linhas.length; i++) {
-      if (ehLimiteDaCaixa(linhas[i])) {
-        if (fim < 0) fim = i;
-        bordas++;
-      }
+      if (ehLimiteDaCaixa(linhas[i])) indicesBordas.push(i);
     }
-    // Mais de uma linha plausível de borda abaixo do marcador (um separador dentro do rascunho e a borda de verdade): não dá
-    // para saber qual delas fecha a caixa, e o texto entre as duas pode ser do dono. Estado duvidoso, a suspensão se mantém.
-    if (bordas > 1) return "duvidosa";
+    if (indicesBordas.length === 1) {
+      fim = indicesBordas[0];
+    } else if (indicesBordas.length === 2 && ehAntigravity) {
+      const b1 = indicesBordas[0];
+      const b2 = indicesBordas[1];
+      const cursor = contexto?.linhaDoCursor;
+      const cursorOk = cursor === null || cursor === undefined || (l <= cursor && cursor < b1);
+      const entre = linhas.slice(b1 + 1, b2).filter((x) => x.trim() !== "");
+      const soTarefas = entre.length > 0 && entre.every((x) => RE_LINHA_TAREFA_AGY.test(x));
+      let ultima = linhas.length - 1;
+      while (ultima >= 0 && linhas[ultima].trim() === "") ultima--;
+      if (acima === l - 1 && linhas[l].startsWith(">") && cursorOk && soTarefas && ultima - b2 <= MAX_LINHAS_DEPOIS_DA_BORDA) {
+        fim = b1;
+        indiceBandejaFim = b2;
+      } else {
+        return "duvidosa";
+      }
+    } else if (indicesBordas.length > 1) {
+      // Mais de uma linha plausível de borda abaixo do marcador (um separador dentro do rascunho e a borda de verdade): não dá
+      // para saber qual delas fecha a caixa, e o texto entre as duas pode ser do dono. Estado duvidoso, a suspensão se mantém.
+      return "duvidosa";
+    }
     if (fim >= 0) {
       // No Claude o limite não se aplica: a geometria e o cursor dentro da caixa (abaixo) já provam que ela é a de agora, e o
       // painel de subagentes ocupa muitas linhas depois da borda.
       let ultima = linhas.length - 1;
       while (ultima >= 0 && linhas[ultima].trim() === "") ultima--;
-      if (!ehClaude && ultima - fim > MAX_LINHAS_DEPOIS_DA_BORDA) return "duvidosa";
+      if (!ehClaude && indiceBandejaFim < 0 && ultima - fim > MAX_LINHAS_DEPOIS_DA_BORDA) return "duvidosa";
       if (ehClaude) {
         // Geometria da caixa real do Claude (conferida no CLI em 120x200): o ❯ na coluna 0 e as duas bordas sem recuo e do
         // mesmo comprimento. Um separador recuado dentro de um rascunho, com um ❯ literal, não passa por borda.
@@ -342,7 +362,8 @@ function lerCaixa(tela: string, contexto?: ContextoDaTela): { conteudo: string; 
   // já delimitado da caixa não é procurado: o pedido pode conter "yes," ou "Do you want...?" e continua sendo só um pedido.
   // Com o menu de comandos aberto nenhuma linha fica de fora, nem as do painel de subagentes: ali o ❯ do item já não barra o Enter.
   // A linha de status do Codex (modelo, pasta e o TÍTULO da sessão, que é texto livre: "Do you want coffee?") não é diálogo.
-  const depois = linhas.slice(fim).filter((x, i) => fim + i !== indiceDaLinhaDeStatus && !(ehClaude && menu === null && RE_LINHA_DO_PAINEL.test(x)));
+  const inicioDepois = indiceBandejaFim >= 0 ? indiceBandejaFim + 1 : fim;
+  const depois = linhas.slice(inicioDepois).filter((x, i) => inicioDepois + i !== indiceDaLinhaDeStatus && !(ehClaude && menu === null && RE_LINHA_DO_PAINEL.test(x)));
   const marcaDeDialogoDepois = RE_MARCA_DE_DIALOGO.test(compacta(depois.join("\n")));
   const partes = [linhas[l].replace(marcador, ""), ...linhas.slice(l + 1, fim)];
   return { conteudo: compacta(partes.join("\n").replace(/[│┃]\s*$/gm, "")), bruto: conteudoBruto(linhas.slice(l, fim), bordaAcima ? linhas[acima] : null, marcador), linhaUnica: fim === l + 1, marcaDeDialogoDepois, comandoDoMenu: menu?.comando ?? null };

@@ -187,6 +187,17 @@ function extrairConteudo(v) {
   return '';
 }
 
+function desembrulharUserRequest(texto) {
+  const t = String(texto || '').trim();
+  if (!t.startsWith('<USER_REQUEST>')) return t;
+  const fim = t.indexOf('</USER_REQUEST>');
+  if (fim >= 0) return t.slice('<USER_REQUEST>'.length, fim).trim();
+  return t
+    .replace(/^<USER_REQUEST>\s*/, '')
+    .replace(/\n<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*$/, '')
+    .trim();
+}
+
 function criarLeitorAntigravity({ log, tz, midia }) {
   const estados = new Map();
   const m = criarMontagem({ tz, midia, log });
@@ -222,6 +233,23 @@ function criarLeitorAntigravity({ log, tz, midia }) {
     return null;
   }
 
+  function resolverChamadaEnvio(nome, inp) {
+    if (nome === 'call_mcp_tool') {
+      const server = String(inp.ServerName || inp.serverName || '').trim().toLowerCase();
+      const tool = String(inp.ToolName || inp.toolName || '').trim().toLowerCase();
+      if (server === 'dgchat' || (tool.startsWith('whatsapp_') && (server === 'dgchat' || server === 'whatsapp'))) {
+        const args = argumentosDe(inp.Arguments !== undefined ? inp.Arguments : inp.arguments);
+        if (tool === 'reply') return { whatsapp: false, arquivo: false, args };
+        if (tool === 'send_file') return { whatsapp: false, arquivo: true, args };
+        if (tool === 'whatsapp_reply') return { whatsapp: true, arquivo: false, args };
+        if (tool === 'whatsapp_send_file') return { whatsapp: true, arquivo: true, args };
+      }
+      return null;
+    }
+    const direta = classificaToolEnvio(nome);
+    return direta ? { ...direta, args: inp } : null;
+  }
+
   function processaLinha(estado, agente, linha) {
     if (!linha.trim()) return;
     let o;
@@ -238,7 +266,7 @@ function criarLeitorAntigravity({ log, tz, midia }) {
 
     if (tipo === 'USER_INPUT' || tipo === 'USER' || tipo === 'HUMAN') {
       estado.trilhaPend = null;
-      const txt = extrairConteudo(o.content !== undefined ? o.content : o.text !== undefined ? o.text : o.message);
+      const txt = desembrulharUserRequest(extrairConteudo(o.content !== undefined ? o.content : o.text !== undefined ? o.text : o.message));
       if (!txt) return;
       const dg = parseDgchat(txt);
       if (dg) {
@@ -281,17 +309,17 @@ function criarLeitorAntigravity({ log, tz, midia }) {
           if (uso) estado.trilhaPend = { ep, uso };
           continue;
         }
-        const envio = classificaToolEnvio(nome);
+        const envio = resolverChamadaEnvio(nome, inp);
         if (!envio) continue;
         if (estado.turno) estado.turno.temChamada = true;
         const origin = estado.turno && estado.turno.origin === 'rotina' ? 'rotina' : 'agente';
         if (envio.whatsapp) {
-          m.empurraAgenteWhatsapp(estado, agente, { ep, origin, arquivo: envio.arquivo, inp });
+          m.empurraAgenteWhatsapp(estado, agente, { ep, origin, arquivo: envio.arquivo, inp: envio.args });
           continue;
         }
-        const chat = inp.chat || estado.chatCorrente || agente.chat_id;
+        const chat = envio.args.chat || estado.chatCorrente || agente.chat_id;
         if (chat !== agente.chat_id) continue;
-        m.empurraAgente(estado, agente, { ep, origin, arquivo: envio.arquivo, inp });
+        m.empurraAgente(estado, agente, { ep, origin, arquivo: envio.arquivo, inp: envio.args });
       }
       if (calls.length === 0) {
         estado.trilhaPend = null;
